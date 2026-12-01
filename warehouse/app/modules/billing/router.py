@@ -243,7 +243,7 @@ async def get_billing_document(
     return success_response(data=result.model_dump(mode="json"))
 
 
-@router.get("/documents/{document_id}/pdf", summary="Download Billing Statement PDF")
+@router.get("/documents/{document_id}/pdf", summary="Download Billing Statement PDF", dependencies=[Depends(require_permission("finance.export"))])
 async def download_billing_pdf(
     document_id: uuid.UUID,
     context: TenantContext = Depends(get_current_tenant_context),
@@ -259,7 +259,7 @@ async def download_billing_pdf(
     return Response(build_billing_pdf(document, company, supplier), media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
-@router.get("/documents/{document_id}/excel", summary="Download Billing Statement Excel")
+@router.get("/documents/{document_id}/excel", summary="Download Billing Statement Excel", dependencies=[Depends(require_permission("finance.export"))])
 async def download_billing_excel(
     document_id: uuid.UUID,
     context: TenantContext = Depends(get_current_tenant_context),
@@ -273,14 +273,14 @@ async def download_billing_excel(
     return Response(build_billing_xlsx(document), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f'attachment; filename="{filename}"'})
 
 
-@router.post("/documents/{document_id}/manual-charges", response_model=StandardResponse[BillingDocumentResponse])
+@router.post("/documents/{document_id}/manual-charges", response_model=StandardResponse[BillingDocumentResponse], dependencies=[Depends(require_permission("finance.billing.edit"))])
 async def add_manual_charge(document_id: uuid.UUID, payload: ManualChargeCreate, context: TenantContext = Depends(get_current_tenant_context), current_user: User = Depends(require_permission("billing.calculate")), db: AsyncSession = Depends(get_db)):
     if not context.company_id: raise BadRequestException("Company ID is required")
     result = await BillingService(db).add_manual_charge(document_id, payload, current_user.id, context.company_id)
     return success_response(data=result.model_dump(mode="json"), message="Manual charge added")
 
 
-@router.patch("/documents/{document_id}/total", response_model=StandardResponse[BillingDocumentResponse])
+@router.patch("/documents/{document_id}/total", response_model=StandardResponse[BillingDocumentResponse], dependencies=[Depends(require_permission("finance.billing.edit"))])
 async def update_billing_total(document_id: uuid.UUID, payload: BillingTotalUpdate, context: TenantContext = Depends(get_current_tenant_context), current_user: User = Depends(require_permission("billing.calculate")), db: AsyncSession = Depends(get_db)):
     if not context.company_id: raise BadRequestException("Company ID is required")
     result = await BillingService(db).update_total(document_id, payload.total_amount, current_user.id, context.company_id)

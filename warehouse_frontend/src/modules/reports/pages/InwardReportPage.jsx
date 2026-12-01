@@ -23,7 +23,10 @@ import { exportReportToCsv } from '../api/reports.api';
 import { exportInwardReportToExcel } from '../utils/excel-export';
 import InwardReportViewModal from '../components/InwardReportViewModal';
 
+import { usePermission } from '../../../components/navigation/section-access';
+
 const InwardReportPage = () => {
+  const canExport = usePermission('reports.export');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedVendor, setSelectedVendor] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -146,7 +149,7 @@ const InwardReportPage = () => {
           { label: 'Reports', to: '/reports' },
           { label: 'Inward Reports' },
         ]}
-        actions={
+        actions={canExport &&
           <div className="flex items-center gap-2">
             <Button
               variant="primary"

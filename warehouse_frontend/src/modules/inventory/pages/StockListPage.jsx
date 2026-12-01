@@ -48,7 +48,7 @@ const StockListPage = () => {
   );
 
   const { data: vendorsData } = useVendors({ page_size: 200 });
-  const { data, isLoading, isFetching, error, refetch } = useStock(list.params);
+  const { data, isLoading, isFetching, error, refetch } = useStock({ ...list.params, by_challan: true });
 
   useEffect(() => {
     inventoryApi.warmInventoryMasterExport('ALL');

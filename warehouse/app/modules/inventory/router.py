@@ -214,6 +214,7 @@ async def get_stock_quants(
     vendor_id: uuid.UUID | None = Query(None, description="Filter by vendor ownership"),
     batch_number: str | None = Query(None, description="Filter by batch number"),
     has_stock: bool | None = Query(True, description="Filter to only quants with on_hand > 0"),
+    by_challan: bool = Query(False),
     context: TenantContext = Depends(get_current_tenant_context),
     current_user: User = Depends(require_permission("inventory.read")),
     db: AsyncSession = Depends(get_db),
@@ -231,6 +232,8 @@ async def get_stock_quants(
         vendor_id=vendor_id,
         batch_number=batch_number,
         has_stock=has_stock,
+        by_challan=by_challan,
+        search=pagination.search,
         offset=pagination.offset,
         limit=pagination.limit,
     )

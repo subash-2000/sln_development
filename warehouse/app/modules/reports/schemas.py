@@ -262,6 +262,8 @@ class OutwardSummaryRow(BaseModel):
     eway_bill_number: str | None = None
 
     sln_challan_number: str | None = None
+    supplier_challan_number: str | None = None
+    supplier_challan_date: date | None = None
     challan_date: date | None = None
     ring_weight: Decimal | None = None
     supplier_invoice_number: str | None = None

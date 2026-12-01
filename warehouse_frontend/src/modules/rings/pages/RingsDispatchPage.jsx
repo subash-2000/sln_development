@@ -6,7 +6,12 @@ import RowActions from '../../../components/tables/RowActions';
 import { ringsApi } from '../api/rings.api';
 import { useDeleteRingsPick, useRingsDocuments } from '../hooks/use-rings';
 
+import { usePermission } from '../../../components/navigation/section-access';
+
 const RingsDispatchPage = () => {
+  const canExport = usePermission('operations.export');
+  const canEdit = usePermission('operations.pick.edit');
+  const canDelete = usePermission('operations.pick.delete');
   const navigate = useNavigate();
   const { mutateAsync: deletePick, isPending: isDeleting } = useDeleteRingsPick();
   const initialColumns = [
@@ -52,7 +57,7 @@ const RingsDispatchPage = () => {
       description="Job Work: SLN delivery challan only (no GST). Direct Invoice: supplier tax invoice travels with the material."
       breadcrumbs={[{ label: 'Dashboard', to: '/dashboard' }, { label: 'Operations' }, { label: 'Dispatch / Challan' }]}
       canCreate={false}
-      onExport={() => ringsApi.downloadChallansXlsx().catch((e) => window.alert(e.message))}
+      onExport={canExport ? () => ringsApi.downloadChallansXlsx().catch((e) => window.alert(e.message)) : undefined}
       searchPlaceholder="Search outward or challan..."
       searchValue={list.searchInput}
       onSearchChange={list.setSearchInput}
@@ -80,36 +85,38 @@ const RingsDispatchPage = () => {
                 }
                 navigate(`/rings/picks/${row.parent_document_id}/edit`);
               },
-              hidden: row.status === 'CANCELLED',
+              hidden: !canEdit || row.status === 'CANCELLED',
             },
             {
               type: 'delete',
               label: isDeleting ? 'Deleting…' : 'Delete',
               onClick: () => handleDelete(row),
               variant: 'danger',
-              hidden: row.status === 'CANCELLED',
+              hidden: !canDelete || row.status === 'CANCELLED',
             },
             {
               type: 'custom',
               label: 'Download SLN challan Excel',
               onClick: () => ringsApi.downloadChallanXlsx(row.id).catch((e) => window.alert(e.message)),
-              hidden: row.workflow !== 'JOB_WORK',
+              hidden: !canExport || row.workflow !== 'JOB_WORK',
             },
             {
               type: 'custom',
               label: 'Download SLN challan PDF',
               onClick: () => ringsApi.downloadChallanPdf(row.id).catch((e) => window.alert(e.message)),
-              hidden: row.workflow !== 'JOB_WORK',
+              hidden: !canExport || row.workflow !== 'JOB_WORK',
             },
             {
               type: 'custom',
               label: 'Download pick slip Excel',
               onClick: () => ringsApi.downloadPickXlsx(row.id).catch((e) => window.alert(e.message)),
+              hidden: !canExport,
             },
             {
               type: 'custom',
               label: 'Download pick slip PDF',
               onClick: () => ringsApi.downloadPickPdf(row.id).catch((e) => window.alert(e.message)),
+              hidden: !canExport,
             },
           ]}
         />

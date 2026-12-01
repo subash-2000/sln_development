@@ -6,7 +6,12 @@ import RowActions from '../../../components/tables/RowActions';
 import { ringsApi } from '../api/rings.api';
 import { useDeleteRingsPick, useDispatchRingsPick, useRingsDocuments } from '../hooks/use-rings';
 
+import { usePermission } from '../../../components/navigation/section-access';
+
 const RingsPickPage = () => {
+  const canExport = usePermission('operations.export');
+  const canEdit = usePermission('operations.pick.edit');
+  const canDelete = usePermission('operations.pick.delete');
   const navigate = useNavigate();
   const { mutateAsync: dispatchPick, isPending } = useDispatchRingsPick();
   const { mutateAsync: deletePick, isPending: isDeleting } = useDeleteRingsPick();
@@ -73,8 +78,8 @@ const RingsPickPage = () => {
       createTo="/rings/picks/new"
       createLabel="New Pick Slip"
       canCreate
-      onExport={() => ringsApi.downloadPicksXlsx().catch((e) => window.alert(e.message))}
-      toolbarExtra={(
+      onExport={canExport ? () => ringsApi.downloadPicksXlsx().catch((e) => window.alert(e.message)) : undefined}
+      toolbarExtra={canExport && (
         <button
           type="button"
           className="h-9 px-3 text-sm border border-gray-200 rounded-lg bg-white hover:bg-gray-50"
@@ -107,36 +112,38 @@ const RingsPickPage = () => {
                 }
                 navigate(`/rings/picks/${row.id}/edit`);
               },
-              hidden: row.status === 'CANCELLED',
+              hidden: !canEdit || row.status === 'CANCELLED',
             },
             {
               type: 'delete',
               label: isDeleting ? 'Deleting…' : 'Delete',
               onClick: () => handleDelete(row),
               variant: 'danger',
-              hidden: row.status === 'CANCELLED',
+              hidden: !canDelete || row.status === 'CANCELLED',
             },
             {
               type: 'custom',
               label: 'Download pick slip Excel',
               onClick: () => ringsApi.downloadPickXlsx(row.id).catch((e) => window.alert(e.message)),
+              hidden: !canExport,
             },
             {
               type: 'custom',
               label: 'Download pick slip PDF',
               onClick: () => ringsApi.downloadPickPdf(row.id).catch((e) => window.alert(e.message)),
+              hidden: !canExport,
             },
             {
               type: 'custom',
               label: 'Download SLN challan Excel',
               onClick: () => ringsApi.downloadChallanXlsx(row.id).catch((e) => window.alert(e.message)),
-              hidden: row.workflow !== 'JOB_WORK' || row.status !== 'POSTED',
+              hidden: !canExport || row.workflow !== 'JOB_WORK' || row.status !== 'POSTED',
             },
             {
               type: 'custom',
               label: 'Download SLN challan PDF',
               onClick: () => ringsApi.downloadChallanPdf(row.id).catch((e) => window.alert(e.message)),
-              hidden: row.workflow !== 'JOB_WORK' || row.status !== 'POSTED',
+              hidden: !canExport || row.workflow !== 'JOB_WORK' || row.status !== 'POSTED',
             },
             {
               type: 'custom',

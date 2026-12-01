@@ -105,10 +105,11 @@ export const useDispatchRingsPick = () => {
   });
 };
 
-export const useRingsStock = (params) =>
+export const useRingsStock = (params, enabled = true) =>
   useQuery({
     queryKey: ['rings-stock', params],
     queryFn: () => ringsApi.stock(params),
+    enabled,
   });
 
 export const useRingsDayClose = (params, enabled = true) =>

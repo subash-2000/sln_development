@@ -23,7 +23,10 @@ import { exportReportToCsv } from '../api/reports.api';
 import { exportInvoiceReportToExcel } from '../utils/excel-export';
 import InvoiceReportViewModal from '../components/InvoiceReportViewModal';
 
+import { usePermission } from '../../../components/navigation/section-access';
+
 const InvoiceReportPage = () => {
+  const canExport = usePermission('reports.export');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedStatus, setSelectedStatus] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -123,7 +126,7 @@ const InvoiceReportPage = () => {
           { label: 'Reports', to: '/reports' },
           { label: 'Invoice Reports' },
         ]}
-        actions={
+        actions={canExport &&
           <Dropdown trigger={
             <Button
               aria-haspopup="menu"

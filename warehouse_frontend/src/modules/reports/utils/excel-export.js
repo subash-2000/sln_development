@@ -24,6 +24,7 @@ const downloadExactExcelFromServer = async (reportType, items, filters, fallback
   try {
     const payload = {
       report_type: reportType,
+      vendor_id: filters.vendor_id || null,
       items: Array.isArray(items) ? items : [],
       vendor_name: filters.vendor_name || filters.selectedSupplier || filters.supplier || '',
       customer_name: filters.customer_name || filters.selectedCustomer || filters.customer || '',
@@ -56,6 +57,61 @@ const downloadExactExcelFromServer = async (reportType, items, filters, fallback
     return false;
   }
 };
+
+const salesColumns = [
+  ["TYPES","product_sku"],
+  ["Supplier Challan / Invoice Number","supplier_document_number"],
+  ["Challan Date","challan_date"],
+  ["Transporter","transporter_name"],
+  ["Buyer Name","customer_name"],
+  ["Tax Invoice Number","sales_tax_invoice_number"],
+  ["Tax Invoice Date","sales_tax_invoice_date"],
+  ["Tax Inv Amount","sales_tax_invoice_amount","0.00"],
+  ["Tracking","sales_tax_tracking_status"],
+  ["E-Way Bill Number","sales_tax_eway_bill_number"],
+  ["Remark","sales_tax_invoice_remarks"],
+  ["ACKN Copies Status","sales_tax_ackn_copies_status"],
+  ["Pallets","pallet_count","0"],
+  ["QTY","quantity","0.###"],
+  ["Rate (₹)","unit_rate","0.0000"],
+  ["Basic Value (₹)","basic_value","0.00"],
+  ["IGST (₹)","igst","0.00"],
+  ["Inv Value (₹)","invoice_value","0.00"],
+  ["Dispatch Date","dispatch_date"],
+  ["PO NO","po_number"],
+  ["RING WT (kg)","per_ring_weight","0.000"],
+  ["Packing Wt (kg)","packing_weight","0.000"],
+  ["Gross Wt (kg)","gross_weight","0.000"],
+];
+
+export async function exportRingsSalesToExcel(rows, totals) {
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet('Sales Report', { views: [{ state: 'frozen', ySplit: 1 }] });
+  sheet.columns = salesColumns.map(([header, key, numFmt]) => ({
+    header, key, width: Math.max(15, header.length + 3),
+    ...(numFmt ? { style: { numFmt } } : {}),
+  }));
+  for (const row of rows) {
+    const values = { ...row, igst: 0, invoice_value: row.invoice_value || row.basic_value,
+      gross_weight: row.line_gross_weight || row.gross_weight };
+    sheet.addRow(salesColumns.map(([, key, numFmt]) => {
+      const value = values[key];
+      if (numFmt && key !== 'sales_tax_invoice_amount') return Number(value || 0);
+      if (value == null || value === '') return null;
+      return numFmt ? Number(value) : String(value);
+    }));
+  }
+  sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: rows.length + 1, column: salesColumns.length } };
+  sheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A5F' } };
+  const total = sheet.addRow({
+    product_sku: `Total (${rows.length})`, pallet_count: totals.pallets, quantity: totals.qty,
+    basic_value: totals.basicValue, igst: 0, invoice_value: totals.invValue, gross_weight: totals.grossWeight,
+  });
+  total.font = { bold: true };
+  const date = new Date().toISOString().slice(0, 10);
+  await saveExcelJSWorkbook(workbook, `Sales_Report_${date}.xlsx`);
+}
 
 const formatDate = (val) => {
   if (!val) return '';
@@ -258,7 +314,7 @@ export const exportVehicleReportToExcel = async (items = [], filters = {}) => {
 // ---------------------------------------------------------------------------
 // 3. DAILY STOCK REPORT EXCEL EXPORT (Sheet: "Summary")
 // ---------------------------------------------------------------------------
-export const exportDailyStockDetailsToExcel = async (items) => {
+export const exportDailyStockDetailsToExcel = async (items, supplierSuffix = '') => {
   const workbook = new ExcelJS.Workbook();
   const sheet = workbook.addWorksheet('Stock Details', { views: [{ state: 'frozen', ySplit: 1 }] });
   sheet.columns = [
@@ -287,13 +343,14 @@ export const exportDailyStockDetailsToExcel = async (items) => {
   }
   for (const key of numericKeys) sheet.getColumn(key).numFmt = '#,##0.######';
   const reportDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(new Date());
-  await saveExcelJSWorkbook(workbook, `Stock_Details_${reportDate}.xlsx`);
+  await saveExcelJSWorkbook(workbook, `Stock_Details${supplierSuffix}_${reportDate}.xlsx`);
 };
 
 export const exportDailyStockReportToExcel = async (items = [], filters = {}) => {
   const dateStr = new Date().toISOString().split('T')[0];
   const period = (filters.period || 'DAILY').toUpperCase();
-  const filename = `Stock_Summary_${period}_${dateStr}.xlsx`;
+  const supplier = filters.vendor_name?.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const filename = `Stock_Summary_${period}${supplier ? `_${supplier}` : ''}_${dateStr}.xlsx`;
 
   await downloadExactExcelFromServer('daily_stock', items, filters, filename, async () => {
     const omitDifference = period === 'DAILY';
@@ -477,7 +534,8 @@ export const exportSupplierWiseReportToExcel = async (items = [], filters = {}) 
 // ---------------------------------------------------------------------------
 export const exportOutwardReportToExcel = async (items = [], filters = {}) => {
   const dateStr = new Date().toISOString().split('T')[0];
-  const filename = `Outward_Dispatches_${dateStr}.xlsx`;
+  const supplier = filters.vendor_name?.replace(/[^a-zA-Z0-9_-]/g, '_');
+  const filename = `Outward_Dispatches_${supplier ? `${supplier}_` : ''}${dateStr}.xlsx`;
 
   await downloadExactExcelFromServer('outward', items, filters, filename, async () => {
     const wb = new ExcelJS.Workbook();
@@ -524,8 +582,8 @@ export const exportOutwardReportToExcel = async (items = [], filters = {}) => {
       const dDate = formatDate(item.dispatch_date || dateStr);
 
       row.getCell(2).value = item.product_code || item.sku || item.product_name || '-';
-      row.getCell(3).value = item.sln_challan_number || item.challan_number || null;
-      row.getCell(4).value = item.challan_date ? formatDate(item.challan_date) : null;
+      row.getCell(3).value = item.supplier_challan_number || null;
+      row.getCell(4).value = item.supplier_challan_date ? formatDate(item.supplier_challan_date) : null;
       row.getCell(5).value = 'SP ROADLINES';
       row.getCell(6).value = item.customer_name || 'SKF INDIA LTD.';
       row.getCell(7).value = item.dispatch_number || '-';

@@ -5,9 +5,12 @@ import { useRoles, useUpdateRole } from '../hooks/use-roles';
 import ListPage from '../../../components/tables/ListPage';
 import RowActions from '../../../components/tables/RowActions';
 import { isEntityActive } from '../../../constants/status';
+import { useAuthStore } from '../../../store/auth.store';
+import { rolesApi } from '../api/roles.api';
 
 const RoleListPage = () => {
   const navigate = useNavigate();
+  const canManage = useAuthStore((state) => state.user?.is_superuser === true);
 
   const initialColumns = [
     { key: 'code', label: 'Code', sortable: true, widthClass: 'w-32' },
@@ -56,20 +59,34 @@ const RoleListPage = () => {
       <RowActions
         actions={[
           { type: 'view', label: 'View Permissions', onClick: () => navigate(`/roles/${role.id}`) },
-          { type: 'edit', label: 'Edit Role', onClick: () => navigate(`/roles/${role.id}/edit`), hidden: role.is_system_role },
+          { type: 'edit', label: 'Edit Role', onClick: () => navigate(`/roles/${role.id}/edit`), hidden: !canManage || role.is_system_role },
           {
             type: 'deactivate',
             label: 'Deactivate',
             onClick: () => handleToggleStatus(role),
-            hidden: role.is_system_role || !isActive,
+            hidden: !canManage || role.is_system_role || !isActive,
           },
           {
             type: 'activate',
             label: 'Activate',
             onClick: () => handleToggleStatus(role),
-            hidden: role.is_system_role || isActive,
+            hidden: !canManage || role.is_system_role || isActive,
           },
-          { type: 'delete', label: 'Delete', onClick: () => console.log('Delete', role.id), variant: 'danger', hidden: role.is_system_role },
+          {
+            type: 'delete',
+            label: 'Delete',
+            onClick: async () => {
+              if (!window.confirm(`Delete the role "${role.name}"?`)) return;
+              try {
+                await rolesApi.delete(role.id);
+                await refetch();
+              } catch (err) {
+                window.alert(err.response?.data?.message || err.message || 'Unable to delete role.');
+              }
+            },
+            variant: 'danger',
+            hidden: !canManage || role.is_system_role,
+          },
         ]}
       />
     );
@@ -86,7 +103,7 @@ const RoleListPage = () => {
       ]}
       createTo="/roles/new"
       createLabel="Add Role"
-      canCreate={true}
+      canCreate={canManage}
       showSupplierFilter={false}
       searchPlaceholder="Search by role code or name..."
       searchValue={list.searchInput}

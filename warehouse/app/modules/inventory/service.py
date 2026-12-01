@@ -834,8 +834,15 @@ class InventoryService:
         has_stock: bool | None = None,
         offset: int = 0,
         limit: int = 50,
+        by_challan: bool = False,
+        search: str | None = None,
     ) -> tuple[list[StockQuantResponse], int]:
         """Query materialized stock quants with pagination."""
+        if by_challan:
+            return await self._list_challan_stock(
+                company_id, warehouse_id, location_id, product_id, vendor_id,
+                batch_number, has_stock, offset, limit, search,
+            )
         quants, total = await self.repo.list_quants(
             company_id=company_id,
             warehouse_id=warehouse_id,
@@ -852,6 +859,58 @@ class InventoryService:
             self._stock_quant_response(quant).model_copy(update={"challan_number": challans.get(quant.id)})
             for quant in quants
         ], total
+
+    async def _list_challan_stock(
+        self, company_id, warehouse_id, location_id, product_id, vendor_id,
+        batch_number, has_stock, offset, limit, search,
+    ) -> tuple[list[StockQuantResponse], int]:
+        from app.modules.rings.service import RingsService
+
+        quants, _ = await self.repo.list_quants(
+            company_id=company_id, warehouse_id=warehouse_id, product_id=product_id,
+            vendor_id=vendor_id, batch_number=batch_number, has_stock=has_stock,
+            offset=0, limit=None,
+        )
+        rings = RingsService(self.db)
+        allocations: dict[tuple, list] = {}
+        for wh_id in {quant.warehouse_id for quant in quants}:
+            for lot in await rings.list_picking_stock(company_id, wh_id, vendor_id):
+                key = (wh_id, lot.vendor_id, lot.product_id, lot.heat_number)
+                allocations.setdefault(key, []).append([lot.dc_number, lot.quantity_available])
+
+        rows = []
+        for quant in quants:
+            key = (quant.warehouse_id, quant.vendor_id, quant.product_id, (quant.batch_number or "").strip())
+            base = self._stock_quant_response(quant)
+            remaining = quant.quantity_available
+            shown = location_id is None or quant.location_id == location_id
+            for allocation in allocations.get(key, []):
+                challan, balance = allocation
+                quantity = min(remaining, balance)
+                if quantity <= 0:
+                    continue
+                allocation[1] -= quantity
+                remaining -= quantity
+                if shown:
+                    rows.append(base.model_copy(update={
+                        "id": uuid.uuid5(quant.id, challan),
+                        "challan_number": challan,
+                        "quantity_on_hand": quantity,
+                        "quantity_available": quantity,
+                        "quantity_reserved": Decimal("0"),
+                    }))
+            allocated = quant.quantity_available - remaining
+            if shown and (quant.quantity_on_hand != allocated or not allocated):
+                rows.append(base.model_copy(update={
+                    "quantity_on_hand": quant.quantity_on_hand - allocated,
+                    "quantity_available": min(remaining, max(Decimal("0"), quant.quantity_on_hand - allocated - quant.quantity_reserved)),
+                }))
+        if search and search.strip():
+            term = search.strip().casefold()
+            rows = [row for row in rows if any(term in (value or "").casefold() for value in (
+                row.challan_number, row.batch_number, row.sku, row.product_name, row.vendor_name,
+            ))]
+        return rows[offset:offset + limit], len(rows)
 
     @staticmethod
     def _stock_quant_response(quant: StockQuant) -> StockQuantResponse:

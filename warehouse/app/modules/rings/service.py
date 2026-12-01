@@ -349,6 +349,28 @@ class RingsService:
             if quant:
                 line.location_id = quant.location_id
 
+        requested_challans: dict[tuple, Decimal] = {}
+        for line in lines:
+            if line.source_document_number:
+                key = (
+                    line.vendor_id or (vendor.id if vendor else None), line.product_id,
+                    line.heat_number.strip(), line.source_document_number.strip(),
+                )
+                requested_challans[key] = requested_challans.get(key, Decimal("0")) + line.quantity
+        if requested_challans:
+            lots = await self.list_picking_stock(company_id, warehouse_id, exclude_pick_id=exclude_pick_id)
+            available_challans = {
+                (lot.vendor_id, lot.product_id, lot.heat_number, lot.dc_number): lot.quantity_available
+                for lot in lots
+            }
+            for key, quantity in requested_challans.items():
+                available = available_challans.get(key, Decimal("0"))
+                if quantity > available:
+                    raise ConflictException(
+                        f"Challan {key[-1]} has {available} available for heat {key[-2]}. Requested {quantity}.",
+                        error_code="INSUFFICIENT_CHALLAN_STOCK",
+                    )
+
     async def create_inward(
         self, payload: RingsInwardCreate, company_id: uuid.UUID, user_id: uuid.UUID
     ) -> RingsDocumentResponse:
@@ -1352,6 +1374,71 @@ class RingsService:
             if row.basic_value is None and row.unit_rate is not None:
                 row.basic_value = (row.inward_quantity * row.unit_rate).quantize(Decimal("0.01"))
         return list(aggregated.values())
+
+    async def list_picking_stock(
+        self, company_id: uuid.UUID, warehouse_id: uuid.UUID,
+        vendor_id=None, exclude_pick_id=None,
+    ) -> list[RingsStockRow]:
+        quants = await self.repo.list_heat_stock(company_id, vendor_id, warehouse_id)
+        physical = {}
+        quant_by_heat = {}
+        for quant in quants:
+            key = (quant.vendor_id, quant.product_id, (quant.batch_number or "").strip())
+            physical[key] = physical.get(key, Decimal("0")) + quant.quantity_available
+            quant_by_heat[key] = quant
+        receipts: dict[tuple, RingsStockRow] = {}
+        picked: dict[tuple, Decimal] = {}
+        draft_by_heat: dict[tuple, Decimal] = {}
+        lines = await self.repo.picking_challan_lines(company_id, warehouse_id, vendor_id, exclude_pick_id)
+        for doc, line in lines:
+            is_inward = doc.document_type == "INWARD"
+            heat = (line.heat_number or "").strip()
+            if is_inward and not heat:
+                heat = f"OPEN-{doc.document_number.replace('/', '-')}-{str(line.id)[:8]}"
+            stock_key = (line.vendor_id or doc.vendor_id, line.product_id, heat)
+            challan = (line.source_document_number or doc.supplier_document_number or "").strip()
+            key = (*stock_key, challan)
+            if not is_inward:
+                picked[key] = picked.get(key, Decimal("0")) + line.quantity
+                if doc.status == "DRAFT":
+                    draft_by_heat[stock_key] = draft_by_heat.get(stock_key, Decimal("0")) + line.quantity
+                continue
+            if stock_key not in physical or not challan:
+                continue
+            if key not in receipts:
+                quant = quant_by_heat[stock_key]
+                receipts[key] = RingsStockRow(
+                    vendor_id=stock_key[0], vendor_name=quant.vendor.name if quant.vendor else None,
+                    product_id=line.product_id, product_sku=quant.product.sku if quant.product else None,
+                    product_name=quant.product.name if quant.product else None, heat_number=heat,
+                    quantity_on_hand=Decimal("0"), quantity_available=Decimal("0"), inward_quantity=Decimal("0"),
+                    dc_number=challan, dc_date=line.source_document_date or doc.supplier_document_date,
+                    received_date=line.received_date or doc.received_date,
+                    transporter_name=line.transporter_name or doc.transporter_name,
+                    unit_rate=line.unit_rate, per_ring_weight=line.per_ring_weight,
+                    qty_per_pallet=line.qty_per_pallet,
+                )
+            row = receipts[key]
+            row.inward_quantity += line.quantity
+            row.pallet_count += int(line.pallet_count or 0)
+            row.total_boxes += int(line.box_count or 0)
+
+        available_by_heat = {
+            key: max(Decimal("0"), quantity - draft_by_heat.get(key, Decimal("0")))
+            for key, quantity in physical.items()
+        }
+        result = []
+        # Prioritize newer receipts when older deductions have no matching challan.
+        for key, row in receipts.items():
+            stock_key = key[:-1]
+            remaining = max(Decimal("0"), row.inward_quantity - picked.get(key, Decimal("0")))
+            quantity = min(remaining, available_by_heat[stock_key])
+            if quantity > 0:
+                available_by_heat[stock_key] -= quantity
+                row.quantity_on_hand = quantity
+                row.quantity_available = quantity
+                result.append(row)
+        return result
 
     async def day_close(
         self, company_id: uuid.UUID, as_of: date, vendor_id=None

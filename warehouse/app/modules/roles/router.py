@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -17,6 +17,14 @@ from app.modules.roles.schemas import (
 from app.modules.roles.service import RoleService
 
 router = APIRouter(tags=["Roles & Permissions"])
+
+
+def require_role_manager(
+    user: User = Depends(require_permission("system.role.write")),
+) -> User:
+    if not user.is_superuser:
+        raise HTTPException(status_code=403, detail="Only Super Admin can manage roles")
+    return user
 
 
 @router.get(
@@ -47,11 +55,11 @@ async def list_roles(
 )
 async def create_role(
     request: RoleCreateRequest,
-    current_user: User = Depends(require_permission("system.role.write")),
+    current_user: User = Depends(require_role_manager),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     service = RoleService(db)
-    created = await service.create_role(request)
+    created = await service.create_role(request, current_user.id)
     return success_response(data=created.model_dump(), message="Role created successfully")
 
 
@@ -80,11 +88,11 @@ async def get_role(
 async def update_role(
     role_id: uuid.UUID,
     request: RoleUpdateRequest,
-    current_user: User = Depends(require_permission("system.role.write")),
+    current_user: User = Depends(require_role_manager),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     service = RoleService(db)
-    updated = await service.update_role(role_id, request)
+    updated = await service.update_role(role_id, request, current_user.id)
     return success_response(data=updated.model_dump(), message="Role updated successfully")
 
 
@@ -97,11 +105,11 @@ async def update_role(
 )
 async def delete_role(
     role_id: uuid.UUID,
-    current_user: User = Depends(require_permission("system.role.write")),
+    current_user: User = Depends(require_role_manager),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     service = RoleService(db)
-    await service.delete_role(role_id)
+    await service.delete_role(role_id, current_user.id)
     return success_response(data={"role_id": str(role_id)}, message="Role deleted successfully")
 
 
@@ -115,11 +123,11 @@ async def delete_role(
 async def assign_permissions(
     role_id: uuid.UUID,
     request: RolePermissionAssignRequest,
-    current_user: User = Depends(require_permission("system.role.write")),
+    current_user: User = Depends(require_role_manager),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     service = RoleService(db)
-    updated = await service.assign_permissions(role_id, request)
+    updated = await service.assign_permissions(role_id, request, current_user.id)
     return success_response(data=updated.model_dump(), message="Permissions assigned successfully")
 
 

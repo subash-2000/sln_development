@@ -6,7 +6,7 @@ from fastapi.responses import Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.dependencies import TenantContext, get_current_tenant_context, require_any_permission
+from app.core.dependencies import TenantContext, get_current_tenant_context, require_any_permission, require_permission
 from app.core.exceptions import BadRequestException
 from app.core.pagination import PaginationParams, build_pagination_metadata
 from app.core.response import StandardResponse, success_response
@@ -56,7 +56,7 @@ async def create_rings_inward(
     return success_response(data=result.model_dump(mode="json"), message="Rings inward posted")
 
 
-@router.put("/inward/{inward_id}", response_model=StandardResponse[RingsDocumentResponse])
+@router.put("/inward/{inward_id}", response_model=StandardResponse[RingsDocumentResponse], dependencies=[Depends(require_permission("operations.inward.edit"))])
 async def update_rings_inward(
     inward_id: uuid.UUID,
     payload: RingsInwardCreate,
@@ -73,7 +73,7 @@ async def update_rings_inward(
     return success_response(data=result.model_dump(mode="json"), message="Rings inward updated")
 
 
-@router.delete("/inward/{inward_id}", response_model=StandardResponse[None])
+@router.delete("/inward/{inward_id}", response_model=StandardResponse[None], dependencies=[Depends(require_permission("operations.inward.delete"))])
 async def delete_rings_inward(
     inward_id: uuid.UUID,
     context: TenantContext = Depends(get_current_tenant_context),
@@ -102,7 +102,7 @@ async def create_rings_pick(
     return success_response(data=result.model_dump(mode="json"), message="Pick slip saved")
 
 
-@router.put("/picks/{pick_id}", response_model=StandardResponse[RingsDocumentResponse])
+@router.put("/picks/{pick_id}", response_model=StandardResponse[RingsDocumentResponse], dependencies=[Depends(require_permission("operations.pick.edit"))])
 async def update_rings_pick(
     pick_id: uuid.UUID,
     payload: RingsPickCreate,
@@ -115,7 +115,7 @@ async def update_rings_pick(
     return success_response(data=result.model_dump(mode="json"), message="Pick slip updated")
 
 
-@router.delete("/picks/{pick_id}", response_model=StandardResponse[None])
+@router.delete("/picks/{pick_id}", response_model=StandardResponse[None], dependencies=[Depends(require_permission("operations.pick.delete"))])
 async def delete_rings_pick(
     pick_id: uuid.UUID,
     context: TenantContext = Depends(get_current_tenant_context),
@@ -190,12 +190,18 @@ async def get_rings_document(
 async def rings_stock(
     vendor_id: uuid.UUID | None = Query(None),
     warehouse_id: uuid.UUID | None = Query(None),
+    by_challan: bool = Query(False),
     context: TenantContext = Depends(get_current_tenant_context),
     _: User = Depends(require_any_permission("inventory.read", "logistics.inward")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     service = RingsService(db)
-    rows = await service.list_stock(_company(context), vendor_id, warehouse_id)
+    if by_challan:
+        if warehouse_id is None:
+            raise BadRequestException("Select a warehouse to view stock by challan")
+        rows = await service.list_picking_stock(_company(context), warehouse_id, vendor_id)
+    else:
+        rows = await service.list_stock(_company(context), vendor_id, warehouse_id)
     return success_response(
         data=[r.model_dump(mode="json") for r in rows],
         message="Heat-wise rings stock",
@@ -251,7 +257,7 @@ def _xlsx_response(content: bytes, filename: str) -> Response:
     )
 
 
-@router.get("/documents/{doc_id}/challan-pdf")
+@router.get("/documents/{doc_id}/challan-pdf", dependencies=[Depends(require_permission("operations.export"))])
 async def rings_challan_pdf(
     doc_id: uuid.UUID,
     context: TenantContext = Depends(get_current_tenant_context),
@@ -262,7 +268,7 @@ async def rings_challan_pdf(
     return _pdf_response(pdf, filename)
 
 
-@router.get("/documents/{doc_id}/pick-pdf")
+@router.get("/documents/{doc_id}/pick-pdf", dependencies=[Depends(require_permission("operations.export"))])
 async def rings_pick_pdf(
     doc_id: uuid.UUID,
     context: TenantContext = Depends(get_current_tenant_context),
@@ -273,7 +279,7 @@ async def rings_pick_pdf(
     return _pdf_response(pdf, filename)
 
 
-@router.get("/documents/{doc_id}/challan-xlsx")
+@router.get("/documents/{doc_id}/challan-xlsx", dependencies=[Depends(require_permission("operations.export"))])
 async def rings_challan_xlsx(
     doc_id: uuid.UUID,
     context: TenantContext = Depends(get_current_tenant_context),
@@ -284,7 +290,7 @@ async def rings_challan_xlsx(
     return _xlsx_response(xlsx, filename)
 
 
-@router.get("/documents/{doc_id}/pick-xlsx")
+@router.get("/documents/{doc_id}/pick-xlsx", dependencies=[Depends(require_permission("operations.export"))])
 async def rings_pick_xlsx(
     doc_id: uuid.UUID,
     context: TenantContext = Depends(get_current_tenant_context),
@@ -295,7 +301,7 @@ async def rings_pick_xlsx(
     return _xlsx_response(xlsx, filename)
 
 
-@router.get("/reports/picks.pdf")
+@router.get("/reports/picks.pdf", dependencies=[Depends(require_permission("operations.export"))])
 async def rings_pick_register_pdf(
     vendor_id: uuid.UUID | None = Query(None),
     context: TenantContext = Depends(get_current_tenant_context),
@@ -306,7 +312,7 @@ async def rings_pick_register_pdf(
     return _pdf_response(pdf, filename)
 
 
-@router.get("/reports/picks.xlsx")
+@router.get("/reports/picks.xlsx", dependencies=[Depends(require_permission("operations.export"))])
 async def rings_pick_register_xlsx(
     vendor_id: uuid.UUID | None = Query(None),
     context: TenantContext = Depends(get_current_tenant_context),
@@ -317,7 +323,7 @@ async def rings_pick_register_xlsx(
     return _xlsx_response(xlsx, filename)
 
 
-@router.get("/reports/sales.pdf")
+@router.get("/reports/sales.pdf", dependencies=[Depends(require_permission("operations.export"))])
 async def rings_sales_pdf(
     vendor_id: uuid.UUID | None = Query(None),
     workflow: str | None = Query(None),
@@ -332,7 +338,7 @@ async def rings_sales_pdf(
     return _pdf_response(pdf, filename)
 
 
-@router.get("/reports/challans.xlsx")
+@router.get("/reports/challans.xlsx", dependencies=[Depends(require_permission("operations.export"))])
 async def rings_buyer_challan_xlsx(
     vendor_id: uuid.UUID | None = Query(None),
     customer_id: uuid.UUID | None = Query(None),
@@ -346,7 +352,7 @@ async def rings_buyer_challan_xlsx(
     return _xlsx_response(xlsx, filename)
 
 
-@router.get("/reports/challans.pdf")
+@router.get("/reports/challans.pdf", dependencies=[Depends(require_permission("operations.export"))])
 async def rings_buyer_challan_pdf(
     vendor_id: uuid.UUID | None = Query(None),
     customer_id: uuid.UUID | None = Query(None),

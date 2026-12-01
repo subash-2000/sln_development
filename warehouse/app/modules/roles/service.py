@@ -36,7 +36,7 @@ class RoleService:
         )
         return self._to_response(role, created_by=created_by_name, updated_by=updated_by_name)
 
-    async def create_role(self, req: RoleCreateRequest) -> RoleResponse:
+    async def create_role(self, req: RoleCreateRequest, actor_id=None) -> RoleResponse:
         clean_code = req.code.strip().upper()
         existing = await self.role_repo.get_by_code(clean_code)
         if existing:
@@ -50,10 +50,12 @@ class RoleService:
             description=req.description.strip() if req.description else None,
             is_system_role=False,
             is_active=True,
+            created_by_id=actor_id,
         )
         created_role = await self.role_repo.create(role)
 
         if req.permission_ids:
+            await self._validate_permissions(req.permission_ids)
             await self.role_repo.assign_permissions(created_role.id, req.permission_ids)
 
         await log_audit(
@@ -62,7 +64,8 @@ class RoleService:
             module="roles",
             entity_name="Role",
             entity_id=str(created_role.id),
-            new_values={"code": clean_code, "name": req.name},
+            user_id=actor_id,
+            new_values={"code": clean_code, "name": req.name, "permission_ids": [str(p) for p in req.permission_ids or []]},
         )
         target_role_id = created_role.id
         await self.db.commit()
@@ -72,16 +75,16 @@ class RoleService:
         full_role = await self.role_repo.get_by_id(target_role_id)
         return self._to_response(full_role)
 
-    async def update_role(self, role_id: uuid.UUID, req: RoleUpdateRequest) -> RoleResponse:
+    async def update_role(self, role_id: uuid.UUID, req: RoleUpdateRequest, actor_id=None) -> RoleResponse:
         role = await self.role_repo.get_by_id(role_id)
         if not role:
             raise NotFoundException(
                 f"Role with ID '{role_id}' not found", error_code="ROLE_NOT_FOUND"
             )
 
-        if role.is_system_role and req.is_active is False:
+        if role.is_system_role:
             raise BusinessRuleException(
-                "System roles cannot be deactivated", error_code="SYSTEM_ROLE_PROTECTED"
+                "System roles cannot be edited", error_code="SYSTEM_ROLE_PROTECTED"
             )
 
         old_values = {
@@ -96,6 +99,13 @@ class RoleService:
             role.description = req.description.strip()
         if req.is_active is not None:
             role.is_active = req.is_active
+        role.updated_by_id = actor_id
+        permission_changes = {}
+        if req.permission_ids is not None:
+            await self._validate_permissions(req.permission_ids)
+            old_values["permission_ids"] = [str(p.id) for p in self._to_response(role).permissions]
+            await self.role_repo.assign_permissions(role.id, req.permission_ids)
+            permission_changes["permission_ids"] = [str(p) for p in req.permission_ids]
 
         await log_audit(
             db=self.db,
@@ -104,7 +114,9 @@ class RoleService:
             entity_name="Role",
             entity_id=str(role.id),
             old_values=old_values,
+            user_id=actor_id,
             new_values={
+                **permission_changes,
                 "name": role.name,
                 "description": role.description,
                 "is_active": role.is_active,
@@ -116,7 +128,7 @@ class RoleService:
         full_role = await self.role_repo.get_by_id(role_id)
         return self._to_response(full_role)
 
-    async def delete_role(self, role_id: uuid.UUID) -> None:
+    async def delete_role(self, role_id: uuid.UUID, actor_id: uuid.UUID | None = None) -> None:
         role = await self.role_repo.get_by_id(role_id)
         if not role:
             raise NotFoundException(
@@ -134,13 +146,14 @@ class RoleService:
             module="roles",
             entity_name="Role",
             entity_id=str(role.id),
+            user_id=actor_id,
             old_values={"code": role.code, "name": role.name},
         )
         await self.role_repo.delete(role)
         await self.db.commit()
 
     async def assign_permissions(
-        self, role_id: uuid.UUID, req: RolePermissionAssignRequest
+        self, role_id: uuid.UUID, req: RolePermissionAssignRequest, actor_id: uuid.UUID | None = None
     ) -> RoleResponse:
         role = await self.role_repo.get_by_id(role_id)
         if not role:
@@ -153,13 +166,10 @@ class RoleService:
                 "Super Admin permissions cannot be modified", error_code="SUPER_ADMIN_IMMUTABLE"
             )
 
-        # Validate that all permission IDs exist in database
-        valid_perms = await self.perm_repo.get_by_ids(req.permission_ids)
-        if len(valid_perms) != len(set(req.permission_ids)):
-            raise BusinessRuleException(
-                "One or more permission IDs are invalid", error_code="INVALID_PERMISSION_IDS"
-            )
-
+        await self._validate_permissions(req.permission_ids)
+        previous_ids = [str(p.id) for p in self._to_response(role).permissions]
+        if actor_id is not None:
+            role.updated_by_id = actor_id
         await self.role_repo.assign_permissions(role.id, req.permission_ids)
 
         await log_audit(
@@ -168,6 +178,8 @@ class RoleService:
             module="roles",
             entity_name="Role",
             entity_id=str(role.id),
+            user_id=actor_id,
+            old_values={"permission_ids": previous_ids},
             new_values={"permission_ids": [str(p) for p in req.permission_ids]},
         )
         await self.db.commit()
@@ -188,6 +200,13 @@ class RoleService:
             )
             for p in perms
         ]
+
+    async def _validate_permissions(self, permission_ids: list[uuid.UUID]) -> None:
+        permissions = await self.perm_repo.get_by_ids(permission_ids)
+        if len(permission_ids) != len(permissions) or any(not p.is_active for p in permissions):
+            raise BusinessRuleException(
+                "Select valid, active permissions", error_code="INVALID_PERMISSION_IDS"
+            )
 
     def _to_response(
         self,

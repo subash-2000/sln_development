@@ -47,7 +47,10 @@ const formatWeight = (val) => {
   return Number.isFinite(n) ? n.toFixed(3) : String(val);
 };
 
+import { usePermission } from '../../../components/navigation/section-access';
+
 const RingsSalesPage = () => {
+  const canExport = usePermission('operations.export');
   const [vendorId, setVendorId] = useState('');
   const [customerId, setCustomerId] = useState('');
   const [workflow, setWorkflow] = useState('');
@@ -103,31 +106,12 @@ const RingsSalesPage = () => {
     );
   }, [rows]);
 
-  const downloadSales = async () => {
-    try {
-      await ringsApi.downloadSalesPdf(filters);
-    } catch (err) {
-      window.alert(err.message || 'Failed to download sales PDF');
-    }
-  };
-
-  const downloadChallans = async () => {
-    try {
-      await ringsApi.downloadChallansPdf({
-        vendor_id: vendorId || undefined,
-        customer_id: customerId || undefined,
-      });
-    } catch (err) {
-      window.alert(err.response?.data?.message || err.message || 'Failed to download challan PDF');
-    }
-  };
-
   return (
     <div className="space-y-6">
       <PageHeader
         title="Sales Statement"
         breadcrumbs={[{ label: 'Dashboard', to: '/dashboard' }, { label: 'Reports', to: '/reports' }, { label: 'Sales Report' }]}
-        actions={(
+        actions={canExport && (
           <>
             <Button
               type="button"
@@ -143,11 +127,15 @@ const RingsSalesPage = () => {
             >
               Download SLN challans Excel
             </Button>
-            <Button type="button" variant="secondary" onClick={downloadChallans}>
-              Download SLN challans PDF
-            </Button>
-            <Button type="button" onClick={downloadSales}>
-              Download sales PDF
+            <Button type="button" disabled={isLoading || rows.length === 0} onClick={async () => {
+              try {
+                const { exportRingsSalesToExcel } = await import('../../reports/utils/excel-export');
+                await exportRingsSalesToExcel(rows, totals);
+              } catch (err) {
+                window.alert(err.message || 'Failed to download sales Excel');
+              }
+            }}>
+              Download sales Excel
             </Button>
           </>
         )}
@@ -188,7 +176,7 @@ const RingsSalesPage = () => {
             <div className="py-12 text-center text-sm text-gray-500">Loading sales records…</div>
           ) : (
             <div className="overflow-x-auto border border-gray-200 rounded-lg shadow-2xs bg-white">
-              <table className="w-full text-xs min-w-[2400px] border-collapse">
+              <table className="w-full text-xs min-w-[2000px] border-collapse">
                 <thead className="sticky top-0 z-10 bg-gray-100 shadow-2xs">
                   <tr>
                     <th className={`${thLeft} min-w-[150px]`}>TYPES</th>
@@ -196,14 +184,10 @@ const RingsSalesPage = () => {
                     <th className={`${thLeft} min-w-[110px]`}>Challan Date</th>
                     <th className={`${thLeft} min-w-[160px]`}>Transporter</th>
                     <th className={`${thLeft} min-w-[220px]`}>Buyer Name</th>
-                    <th className={`${thLeft} min-w-[190px]`}>Supp To Customer Invoice</th>
-                    <th className={`${thLeft} min-w-[110px]`}>Inv Date</th>
                     <th className={`${thLeft} min-w-[160px]`}>Tax Invoice Number</th>
                     <th className={`${thLeft} min-w-[110px]`}>Tax Invoice Date</th>
                     <th className={`${thRight} min-w-[130px]`}>Tax Inv Amount</th>
                     <th className={`${thCenter} min-w-[100px]`}>Tracking</th>
-                    <th className={thRight}>Invoice Packaging Weight (kg)</th>
-                    <th className={thRight}>Invoice Gross Weight (kg)</th>
                     <th className={thLeft}>E-Way Bill Number</th>
                     <th className={thLeft}>Remark</th>
                     <th className={thLeft}>ACKN Copies Status</th>
@@ -229,14 +213,10 @@ const RingsSalesPage = () => {
                       <td className={tdLeft}>{row.challan_date || '—'}</td>
                       <td className={tdLeft}>{row.transporter_name || '—'}</td>
                       <td className={`${tdLeft} font-medium text-gray-900`}>{row.customer_name || '—'}</td>
-                      <td className={`${tdLeft} font-mono`}>{row.supplier_customer_invoice_number || '—'}</td>
-                      <td className={tdLeft}>{row.invoice_date || '—'}</td>
                       <td className={`${tdLeft} font-mono`}>{row.sales_tax_invoice_number || '—'}</td>
                       <td className={tdLeft}>{row.sales_tax_invoice_date || '—'}</td>
                       <td className={tdRight}>{row.sales_tax_invoice_amount ? formatCurrency(row.sales_tax_invoice_amount) : '—'}</td>
                       <td className={tdCenter}>{row.sales_tax_tracking_status}</td>
-                      <td className={tdRight}>{row.sales_tax_packing_weight == null ? '—' : formatWeight(row.sales_tax_packing_weight)}</td>
-                      <td className={tdRight}>{row.sales_tax_gross_weight == null ? '—' : formatWeight(row.sales_tax_gross_weight)}</td>
                       <td className={tdLeft}>{row.sales_tax_eway_bill_number || '—'}</td>
                       <td className={tdLeft}>{row.sales_tax_invoice_remarks || '—'}</td>
                       <td className={tdLeft}>{row.sales_tax_ackn_copies_status || '—'}</td>
@@ -252,13 +232,13 @@ const RingsSalesPage = () => {
                       <td className={tdRight}>{formatWeight(row.packing_weight)}</td>
                       <td className={tdRight}>{formatWeight(row.line_gross_weight || row.gross_weight)}</td>
                       <td className={tdCenter}>
-                        {row.workflow === 'JOB_WORK' ? (
+                        {canExport && row.workflow === 'JOB_WORK' ? (
                           <button
                             type="button"
                             className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium text-primary-700 bg-primary-50 hover:bg-primary-100 hover:text-primary-800 border border-primary-200/60 rounded transition-colors shadow-2xs"
-                            onClick={() => ringsApi.downloadChallanPdf(row.id).catch((e) => window.alert(e.message))}
+                            onClick={() => ringsApi.downloadChallanXlsx(row.id).catch((e) => window.alert(e.message || 'Failed to download challan Excel'))}
                           >
-                            Challan PDF
+                            Challan Excel
                           </button>
                         ) : (
                           <span className="text-gray-300">—</span>
@@ -268,7 +248,7 @@ const RingsSalesPage = () => {
                   ))}
                   {rows.length === 0 && (
                     <tr>
-                      <td colSpan={28} className="py-12 text-center text-sm text-gray-400 font-medium">
+                      <td colSpan={24} className="py-12 text-center text-sm text-gray-400 font-medium">
                         No posted dispatches found matching current filters.
                       </td>
                     </tr>
@@ -277,10 +257,10 @@ const RingsSalesPage = () => {
                 {rows.length > 0 && (
                   <tfoot className="bg-gray-100/90 font-bold text-gray-900 border-t-2 border-gray-300">
                     <tr>
-                      <td colSpan={7} className={`${tdLeft} font-bold text-gray-900 uppercase tracking-wider`}>
+                      <td colSpan={5} className={`${tdLeft} font-bold text-gray-900 uppercase tracking-wider`}>
                         Total ({rows.length} {rows.length === 1 ? 'record' : 'records'})
                       </td>
-                      <td colSpan={9} className={tdCenter}>—</td>
+                      <td colSpan={7} className={tdCenter}>—</td>
                       <td className={tdRight}>{totals.pallets}</td>
                       <td className={`${tdRight} text-primary-900`}>{formatQty(totals.qty)}</td>
                       <td className={tdRight}>—</td>

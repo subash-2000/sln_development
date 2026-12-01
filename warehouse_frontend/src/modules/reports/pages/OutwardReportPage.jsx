@@ -19,31 +19,40 @@ import StatusBadge from '../../../components/ui/StatusBadge';
 import Loader from '../../../components/common/Loader';
 import { useOutwardReports } from '../hooks/use-reports';
 import { useCustomers } from '../../customers/hooks/use-customers';
+import { useVendors } from '../../vendors/hooks/use-vendors';
 import { exportReportToCsv } from '../api/reports.api';
 import { exportOutwardReportToExcel } from '../utils/excel-export';
 import OutwardReportViewModal from '../components/OutwardReportViewModal';
 
+import { usePermission } from '../../../components/navigation/section-access';
+
 const OutwardReportPage = () => {
+  const canExport = usePermission('reports.export');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState('');
+  const [selectedSupplier, setSelectedSupplier] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [viewItem, setViewItem] = useState(null);
 
   // Fetch full list of registered customers
   const { data: customersData } = useCustomers({ page_size: 200 });
+  const { data: suppliersData } = useVendors({ page_size: 200 });
+  const suppliers = suppliersData?.items || [];
+  const supplierName = suppliers.find((supplier) => supplier.id === selectedSupplier)?.name;
 
   const queryParams = useMemo(() => {
     const params = { page_size: 200 };
     if (searchTerm) params.search = searchTerm;
     if (selectedCustomer) params.customer_name = selectedCustomer;
+    if (selectedSupplier) params.vendor_id = selectedSupplier;
     if (dateFrom) params.date_from = dateFrom;
     if (dateTo) params.date_to = dateTo;
     return params;
-  }, [searchTerm, selectedCustomer, dateFrom, dateTo]);
+  }, [searchTerm, selectedCustomer, selectedSupplier, dateFrom, dateTo]);
 
-  const { data: reportsData, isLoading } = useOutwardReports(queryParams);
-  const items = reportsData?.items || [];
+  const { data: reportsData, isLoading, isPlaceholderData } = useOutwardReports(queryParams);
+  const items = isPlaceholderData ? [] : (reportsData?.items || []);
 
   const customerOptions = useMemo(() => {
     const set = new Set();
@@ -84,12 +93,15 @@ const OutwardReportPage = () => {
   const handleResetFilters = () => {
     setSearchTerm('');
     setSelectedCustomer('');
+    setSelectedSupplier('');
     setDateFrom('');
     setDateTo('');
   };
 
   const handleExportExcel = () => {
     exportOutwardReportToExcel(filteredItems, {
+      vendor_id: selectedSupplier,
+      vendor_name: supplierName,
       customer_name: selectedCustomer,
       date_from: dateFrom,
       date_to: dateTo,
@@ -138,7 +150,7 @@ const OutwardReportPage = () => {
           { label: 'Reports', to: '/reports' },
           { label: 'Outward Reports' },
         ]}
-        actions={
+        actions={canExport &&
           <div className="flex items-center gap-2">
             <Button
               variant="primary"
@@ -206,7 +218,7 @@ const OutwardReportPage = () => {
       {/* Filters Toolbar */}
       <Card>
         <Card.Body className="p-4">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-center">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-center">
             <div className="relative">
               <Search className="absolute left-3 top-2.5 text-gray-400" size={16} />
               <input
@@ -217,6 +229,18 @@ const OutwardReportPage = () => {
                 className="w-full pl-9 pr-3 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-primary-500 focus:bg-white"
               />
             </div>
+
+            <select
+              aria-label="Supplier"
+              value={selectedSupplier}
+              onChange={(e) => setSelectedSupplier(e.target.value)}
+              className="w-full px-3 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-primary-500 focus:bg-white"
+            >
+              <option value="">All Suppliers</option>
+              {suppliers.map((supplier) => (
+                <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
+              ))}
+            </select>
 
             <div>
               <select
@@ -267,7 +291,7 @@ const OutwardReportPage = () => {
 
       {/* Table */}
       <Card className="overflow-hidden">
-        {isLoading ? (
+        {isLoading || isPlaceholderData ? (
           <div className="p-12 flex justify-center">
             <Loader />
           </div>

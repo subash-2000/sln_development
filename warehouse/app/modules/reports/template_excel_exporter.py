@@ -578,8 +578,8 @@ def export_exact_sales_statement(
         po_no = str(_get_val(item, "po_number") or "P247245")
 
         ws.cell(row=curr_row, column=2, value=sku)                                      # B: TYPES
-        challan_number = _get_val(item, "sln_challan_number", "challan_number") if is_outward else (_get_val(item, "dispatch_number") or 556)
-        challan_date = _safe_date(_get_val(item, "challan_date"), use_today=False) if is_outward else inv_date
+        challan_number = _get_val(item, "supplier_challan_number") if is_outward else (_get_val(item, "dispatch_number") or 556)
+        challan_date = _safe_date(_get_val(item, "supplier_challan_date"), use_today=False) if is_outward else inv_date
         ring_weight = _get_val(item, "ring_weight") if is_outward else 0.024
         ws.cell(row=curr_row, column=3, value=challan_number)
         ws.cell(row=curr_row, column=4, value=challan_date)

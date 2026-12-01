@@ -5,8 +5,12 @@ import { useQuery } from '@tanstack/react-query';
 import { billingApi } from '../api/billing.api';
 import ListPage from '../../../components/tables/ListPage';
 import RowActions from '../../../components/tables/RowActions';
+import { usePermission } from '../../../components/navigation/section-access';
 
 const BillingListPage = () => {
+  const canExport = usePermission('finance.export');
+  const canEditBilling = usePermission('finance.billing.edit');
+  const canCalculate = usePermission('billing.calculate');
   const navigate = useNavigate();
 
   const initialColumns = [
@@ -34,11 +38,9 @@ const BillingListPage = () => {
     <RowActions
       actions={[
         { type: 'view', label: 'View Details', onClick: () => navigate(`/finance/billing/${doc.id}`) },
-        { type: 'pdf', label: 'Download PDF', onClick: () => billingApi.downloadPdf(doc.id, doc.billing_number) },
-        { type: 'excel', label: 'Download Excel', onClick: () => billingApi.downloadExcel(doc.id, doc.billing_number) },
-        { type: 'edit', label: 'Edit Document', onClick: () => navigate(`/finance/billing/${doc.id}/edit`), hidden: doc.status !== 'DRAFT' },
-        { type: 'approve', label: 'Confirm Billing', onClick: () => console.log('Confirm', doc.id), hidden: doc.status !== 'DRAFT' },
-        { type: 'delete', label: 'Delete', onClick: () => console.log('Delete', doc.id), variant: 'danger', hidden: doc.status !== 'DRAFT' },
+        { type: 'pdf', label: 'Download PDF', onClick: () => billingApi.downloadPdf(doc.id, doc.billing_number), hidden: !canExport },
+        { type: 'excel', label: 'Download Excel', onClick: () => billingApi.downloadExcel(doc.id, doc.billing_number), hidden: !canExport },
+        { type: 'edit', label: 'Edit Document', onClick: () => navigate(`/finance/billing/${doc.id}`), hidden: !canEditBilling || !canCalculate || doc.status !== 'DRAFT' },
       ]}
     />
   );

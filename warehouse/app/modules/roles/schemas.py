@@ -22,6 +22,7 @@ class RoleCreateRequest(BaseModel):
 
 
 class RoleUpdateRequest(BaseModel):
+    permission_ids: list[uuid.UUID] | None = None
     name: str | None = Field(None, min_length=2, max_length=100)
     description: str | None = Field(None, max_length=500)
     is_active: bool | None = None

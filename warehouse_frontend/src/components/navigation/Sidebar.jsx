@@ -34,6 +34,8 @@ import {
 } from 'lucide-react';
 import { clsx } from 'clsx';
 
+import { useVisibleMenu } from './section-access';
+
 const menuItems = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/dashboard' },
   { 
@@ -113,6 +115,7 @@ const menuItems = [
 ];
 
 const Sidebar = ({ isCollapsed, onToggle }) => {
+  const visibleMenu = useVisibleMenu(menuItems);
   return (
     <aside 
       className={clsx(
@@ -133,7 +136,7 @@ const Sidebar = ({ isCollapsed, onToggle }) => {
 
       {/* Navigation Menu */}
       <nav className="flex-1 overflow-y-auto p-4 space-y-6">
-        {menuItems.map((item, index) => (
+        {visibleMenu.map((item, index) => (
           <div key={index}>
             {item.items ? (
               <div className="space-y-1">

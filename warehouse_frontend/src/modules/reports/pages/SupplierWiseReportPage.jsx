@@ -22,7 +22,10 @@ import { exportReportToCsv } from '../api/reports.api';
 import { exportSupplierWiseReportToExcel } from '../utils/excel-export';
 import SupplierWiseReportViewModal from '../components/SupplierWiseReportViewModal';
 
+import { usePermission } from '../../../components/navigation/section-access';
+
 const SupplierWiseReportPage = () => {
+  const canExport = usePermission('reports.export');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedSupplier, setSelectedSupplier] = useState('');
   const [stockLevelFilter, setStockLevelFilter] = useState('ALL'); // ALL, AVAILABLE_ONLY, LOW_STOCK
@@ -130,7 +133,7 @@ const SupplierWiseReportPage = () => {
           { label: 'Reports', to: '/reports' },
           { label: 'Supplier Wise Reports' },
         ]}
-        actions={
+        actions={canExport &&
           <Dropdown trigger={
             <Button aria-haspopup="menu" isDisabled={filteredItems.length === 0}
               leftIcon={<Download size={16} />} rightIcon={<ChevronDown size={14} />}

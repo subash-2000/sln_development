@@ -287,6 +287,7 @@ async def get_vehicle_movement_report(
 from pydantic import BaseModel, Field
 
 class ExcelExportPayload(BaseModel):
+    vendor_id: UUID | None = None
     report_type: str
     items: List[dict] = Field(default_factory=list)
     vendor_name: str | None = None
@@ -299,13 +300,22 @@ class ExcelExportPayload(BaseModel):
     search: str | None = None
 
 
+def _require_export_view(report_type: str):
+    if report_type in {"invoices", "sales"}:
+        return require_permission("reports.sales")
+    if report_type in {"supplier_wise", "vendor_stock"}:
+        return require_permission("reports.vendor")
+    return require_permission("reports.inventory")
+
+
 @router.post(
     "/export/excel",
     summary="Download Excel Report in exact Currently Inventory Master Supplier template format (with payload)",
-    dependencies=[Depends(get_current_tenant_context)]
+    dependencies=[Depends(require_permission("reports.export"))]
 )
 async def export_report_excel_post(
     payload: ExcelExportPayload,
+    export_user=Depends(require_permission("reports.export")),
     context: TenantContext = Depends(get_current_tenant_context),
     service: ReportingService = Depends(_service),
 ):
@@ -319,6 +329,7 @@ async def export_report_excel_post(
 
     company_id = await _resolve_company_id(None, context, service)
     r_type = payload.report_type.lower().strip()
+    await _require_export_view(r_type)(export_user)
     items = payload.items
 
     if r_type == "inward":
@@ -400,8 +411,9 @@ async def export_report_excel_post(
         )
 
     elif r_type == "outward":
-        if not items:
+        if not items or payload.vendor_id:
             filters = InventoryReportFilter(
+                vendor_id=payload.vendor_id,
                 customer_name=payload.customer_name,
                 date_from=date.fromisoformat(payload.date_from) if payload.date_from else None,
                 date_to=date.fromisoformat(payload.date_to) if payload.date_to else None,
@@ -451,6 +463,7 @@ async def export_report_excel_post(
     dependencies=[Depends(get_current_tenant_context)]
 )
 async def export_report_excel(
+    export_user=Depends(require_permission("reports.export")),
     report_type: str = Query(..., description="inward, vehicle, daily_stock, supplier_wise, outward, invoices"),
     vendor_name: str | None = Query(None),
     customer_name: str | None = Query(None),
@@ -472,6 +485,7 @@ async def export_report_excel(
 
     company_id = await _resolve_company_id(None, context, service)
     r_type = report_type.lower().strip()
+    await _require_export_view(r_type)(export_user)
 
     if r_type == "inward":
         filters = InventoryReportFilter(
@@ -540,6 +554,7 @@ async def export_report_excel(
 
     elif r_type == "outward":
         filters = InventoryReportFilter(
+            vendor_name=vendor_name,
             customer_name=customer_name,
             date_from=date_from,
             date_to=date_to,

@@ -159,7 +159,7 @@ class InventoryRepository:
         batch_number: str | None = None,
         has_stock: bool | None = None,
         offset: int = 0,
-        limit: int = 50,
+        limit: int | None = 50,
     ) -> tuple[list[StockQuant], int]:
         """Query materialized stock quants with total count."""
         stmt = select(StockQuant).where(StockQuant.company_id == company_id)

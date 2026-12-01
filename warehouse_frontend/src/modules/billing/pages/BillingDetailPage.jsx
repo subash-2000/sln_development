@@ -15,7 +15,13 @@ const label = 'block text-sm font-medium text-gray-700 space-y-1.5';
 const money = (value) =>
   new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(Number(value || 0));
 
+import { usePermission } from '../../../components/navigation/section-access';
+
 export default function BillingDetailPage() {
+  const canExport = usePermission('finance.export');
+  const canCalculate = usePermission('billing.calculate');
+  const canEdit = usePermission('finance.billing.edit') && canCalculate;
+  const canFinalize = usePermission('invoice.post');
   const { id } = useParams();
   const queryClient = useQueryClient();
   const [form, setForm] = useState({ description: '', quantity: '1', rate: '', remarks: '' });
@@ -93,13 +99,13 @@ export default function BillingDetailPage() {
         ]}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="secondary" leftIcon={<FileDown size={16} />} onClick={() => billingApi.downloadPdf(id, document.billing_number)}>
+            {canExport && <Button variant="secondary" leftIcon={<FileDown size={16} />} onClick={() => billingApi.downloadPdf(id, document.billing_number)}>
               PDF
-            </Button>
-            <Button variant="secondary" leftIcon={<FileSpreadsheet size={16} />} onClick={() => billingApi.downloadExcel(id, document.billing_number)}>
+            </Button>}
+            {canExport && <Button variant="secondary" leftIcon={<FileSpreadsheet size={16} />} onClick={() => billingApi.downloadExcel(id, document.billing_number)}>
               Excel
-            </Button>
-            {document.status === 'DRAFT' && hasBillingData ? (
+            </Button>}
+            {canFinalize && document.status === 'DRAFT' && hasBillingData ? (
               <Button
                 isLoading={confirm.isPending}
                 onClick={() => window.confirm('Finalize this bill?') && confirm.mutate()}
@@ -123,7 +129,7 @@ export default function BillingDetailPage() {
         ))}
         <Card className="p-4">
           <div className="text-xs font-medium text-gray-500">Total</div>
-          {document.status === 'DRAFT' && hasBillingData ? (
+          {canEdit && document.status === 'DRAFT' && hasBillingData ? (
             <div className="mt-2 flex items-center gap-2">
               <input
                 type="number"
@@ -150,7 +156,7 @@ export default function BillingDetailPage() {
           emptyTitle="No inward or product data found for the selected dates"
         />
       </div>
-      {document.status === 'DRAFT' && (
+      {canEdit && document.status === 'DRAFT' && (
         <Card>
           <Card.Header>
             <Card.Title>Add Manual Charge</Card.Title>

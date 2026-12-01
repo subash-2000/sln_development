@@ -6,6 +6,17 @@ from app.models.rbac import Permission, Role, RolePermission
 
 # Master catalog of system permissions: (code, module, description)
 SYSTEM_PERMISSIONS_CATALOG: list[tuple[str, str, str]] = [
+    ("operations.inward.edit", "operations", "Edit inward receipts"),
+    ("operations.inward.delete", "operations", "Delete inward receipts"),
+    ("operations.pick.edit", "operations", "Edit picking lists"),
+    ("operations.pick.delete", "operations", "Delete picking lists"),
+    ("operations.export", "operations", "Export picking lists and challans"),
+    ("finance.billing.edit", "finance", "Edit billing totals and add manual charges"),
+    ("finance.export", "finance", "Export billing statements"),
+    ("reports.export", "reports", "Export reports"),
+    ("reports.sales", "reports", "View invoice and sales reports"),
+    ("reports.vendor", "reports", "View supplier stock reports"),
+    ("reports.jobwork", "reports", "View job work reports"),
     # System Administration & RBAC
     ("system.user.read", "system", "View system users and their profiles"),
     ("system.user.write", "system", "Create, update, and change status of system users"),

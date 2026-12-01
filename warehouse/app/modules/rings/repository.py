@@ -2,7 +2,7 @@ import uuid
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import Date, cast, func, or_, select
+from sqlalchemy import Date, and_, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -142,6 +142,27 @@ class RingsRepository:
             stmt = stmt.where(StockQuant.warehouse_id == warehouse_id)
         stmt = stmt.order_by(StockQuant.vendor_id, StockQuant.product_id, StockQuant.batch_number)
         return list((await self.db.execute(stmt)).scalars().all())
+
+    async def picking_challan_lines(self, company_id, warehouse_id, vendor_id=None, exclude_pick_id=None):
+        vendor = func.coalesce(RingsDocumentLine.vendor_id, RingsDocument.vendor_id)
+        stmt = (
+            select(RingsDocument, RingsDocumentLine)
+            .join(RingsDocumentLine, RingsDocumentLine.document_id == RingsDocument.id)
+            .where(
+                RingsDocument.company_id == company_id,
+                RingsDocument.warehouse_id == warehouse_id,
+                or_(
+                    and_(RingsDocument.document_type == "INWARD", RingsDocument.status == "POSTED"),
+                    and_(RingsDocument.document_type == "PICK", RingsDocument.status.in_(["DRAFT", "POSTED"])),
+                ),
+            )
+            .order_by(RingsDocument.created_at.desc(), RingsDocument.id, RingsDocumentLine.id)
+        )
+        if vendor_id:
+            stmt = stmt.where(vendor == vendor_id)
+        if exclude_pick_id:
+            stmt = stmt.where(RingsDocument.id != exclude_pick_id)
+        return (await self.db.execute(stmt)).all()
 
     async def latest_inward_by_heat(
         self,

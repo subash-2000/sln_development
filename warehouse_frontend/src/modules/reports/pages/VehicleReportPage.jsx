@@ -26,7 +26,10 @@ import { exportReportToCsv } from '../api/reports.api';
 import { exportVehicleReportToExcel } from '../utils/excel-export';
 import VehicleReportViewModal from '../components/VehicleReportViewModal';
 
+import { usePermission } from '../../../components/navigation/section-access';
+
 const VehicleReportPage = () => {
+  const canExport = usePermission('reports.export');
   const [searchTerm, setSearchTerm] = useState('');
   const [movementType, setMovementType] = useState('ALL'); // ALL, INWARD, OUTWARD
   const [selectedSupplier, setSelectedSupplier] = useState('');
@@ -194,7 +197,7 @@ const VehicleReportPage = () => {
           { label: 'Reports', to: '/reports' },
           { label: 'Vehicle Reports' },
         ]}
-        actions={
+        actions={canExport &&
           <div className="flex items-center gap-2">
             <Button
               variant="primary"

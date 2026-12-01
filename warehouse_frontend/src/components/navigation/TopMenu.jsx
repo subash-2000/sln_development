@@ -34,6 +34,8 @@ import {
 } from 'lucide-react';
 import { clsx } from 'clsx';
 
+import { useVisibleMenu } from './section-access';
+
 const menuItems = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/dashboard' },
   { 
@@ -181,6 +183,7 @@ const menuItems = [
 ];
 
 const TopMenu = () => {
+  const visibleMenu = useVisibleMenu(menuItems);
   const [activeMenu, setActiveMenu] = useState(null);
   const location = useLocation();
 
@@ -201,7 +204,7 @@ const TopMenu = () => {
 
   return (
     <nav aria-label="Main navigation" className="flex min-h-11 flex-wrap items-center gap-1 whitespace-nowrap xl:flex-nowrap">
-      {menuItems.map((item, index) => (
+      {visibleMenu.map((item, index) => (
         <div 
           key={item.label}
           className="relative flex items-center h-full group"
@@ -237,7 +240,7 @@ const TopMenu = () => {
           {item.items && activeMenu === item.label && (
             <div className={clsx(
               "absolute top-full mt-0 pt-1 z-50 animate-in fade-in slide-in-from-top-1 duration-150",
-              index > menuItems.length - 2 ? "right-0" : "left-0"
+              index > visibleMenu.length - 2 ? "right-0" : "left-0"
             )}>
               <div className="bg-white border border-gray-100 rounded-xl shadow-2xl py-3 px-2 flex gap-4 min-w-[320px] max-w-[800px]">
                 {item.items.map((group) => (

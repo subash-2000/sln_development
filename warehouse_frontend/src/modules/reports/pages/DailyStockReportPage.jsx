@@ -22,30 +22,41 @@ import { exportReportToCsv, reportsApi } from '../api/reports.api';
 import { exportDailyStockDetailsToExcel, exportDailyStockReportToExcel } from '../utils/excel-export';
 import DailyStockReportViewModal from '../components/DailyStockReportViewModal';
 
+import { usePermission } from '../../../components/navigation/section-access';
+import { useVendors } from '../../vendors/hooks/use-vendors';
+
 const DailyStockReportPage = () => {
+  const canExport = usePermission('reports.export');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedWarehouse, setSelectedWarehouse] = useState('');
+  const [supplierId, setSupplierId] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [stockFilter, setStockFilter] = useState('ALL'); // ALL, AVAILABLE_ONLY, LOW_STOCK
   const [period, setPeriod] = useState('DAILY'); // DAILY, WEEKLY, MONTHLY, YEARLY
   const [viewItem, setViewItem] = useState(null);
   const [exportingDetails, setExportingDetails] = useState(false);
+  const { data: vendorData } = useVendors({ page_size: 200 });
+  const suppliers = vendorData?.items || [];
+  const supplierName = suppliers.find((supplier) => supplier.id === supplierId)?.name;
+  const supplierSuffix = supplierName ? `_${supplierName.replace(/[^a-zA-Z0-9_-]/g, '_')}` : '';
 
   const queryParams = useMemo(() => {
     const params = { page_size: 200 };
     if (searchTerm) params.search = searchTerm;
+    if (supplierId) params.vendor_id = supplierId;
     return params;
-  }, [searchTerm]);
+  }, [searchTerm, supplierId]);
 
-  const { data: reportsData, isLoading } = useDailyStockReports(queryParams);
-  const items = reportsData?.items || [];
+  const { data: reportsData, isLoading, isPlaceholderData } = useDailyStockReports(queryParams);
+  const items = isPlaceholderData ? [] : (reportsData?.items || []);
   const today = new Date().toISOString().slice(0, 10);
-  const { data: outwardData, isLoading: isOutwardLoading } = useOutwardReports({
+  const { data: outwardData, isLoading: isOutwardLoading, isPlaceholderData: isOutwardPlaceholder } = useOutwardReports({
     page_size: 200,
     date_from: today,
     date_to: today,
+    vendor_id: supplierId || undefined,
   });
-  const outwardItems = outwardData?.items || [];
+  const outwardItems = isOutwardPlaceholder ? [] : (outwardData?.items || []);
 
   const warehouseOptions = useMemo(() => {
     return Array.from(new Set(items.map((i) => i.warehouse_name).filter(Boolean))).sort();
@@ -74,7 +85,7 @@ const DailyStockReportPage = () => {
   }, [selectedWarehouse, selectedCategory, stockFilter, searchTerm]);
   const filteredItems = filterStockRows(items);
 
-  const handleExportDetails = async () => {
+  const exportMatchingStock = async (writeReport) => {
     if (exportingDetails) return;
     setExportingDetails(true);
     try {
@@ -87,13 +98,17 @@ const DailyStockReportPage = () => {
         totalPages = result.pagination.total_pages;
         page += 1;
       } while (page <= totalPages);
-      await exportDailyStockDetailsToExcel(filterStockRows(rows));
+      const matchingRows = filterStockRows(rows);
+      if (matchingRows.length) await writeReport(matchingRows);
     } catch (error) {
-      window.alert(error.message || 'Could not download the stock details.');
+      window.alert(error.message || 'Could not download the stock report.');
     } finally {
       setExportingDetails(false);
     }
   };
+
+  const handleExportDetails = () =>
+    exportMatchingStock((rows) => exportDailyStockDetailsToExcel(rows, supplierSuffix));
 
   // Aggregate KPIs
   const totalSkus = filteredItems.length;
@@ -104,25 +119,28 @@ const DailyStockReportPage = () => {
   const handleResetFilters = () => {
     setSearchTerm('');
     setSelectedWarehouse('');
+    setSupplierId('');
     setSelectedCategory('');
     setStockFilter('ALL');
   };
 
-  const handleExportExcel = () => {
-    exportDailyStockReportToExcel(filteredItems, {
+  const handleExportExcel = () =>
+    exportMatchingStock((rows) => exportDailyStockReportToExcel(rows, {
       period,
+      vendor_id: supplierId,
+      vendor_name: supplierName,
       warehouse_name: selectedWarehouse,
       category_name: selectedCategory,
       stock_filter: stockFilter,
       search: searchTerm,
-    });
-  };
+    }));
 
-  const handleExportCsv = () => {
+  const handleExportCsv = () => exportMatchingStock((matchingRows) => {
     const headers = [
       'Product SKU',
       'Product Name',
       'Category',
+      'Supplier',
       'Warehouse',
       'Location / Bin',
       'Batch / Lot',
@@ -134,10 +152,11 @@ const DailyStockReportPage = () => {
       'UOM',
     ];
 
-    const rows = filteredItems.map((item) => [
+    const rows = matchingRows.map((item) => [
       item.product_code || '',
       item.product_name || '',
       item.category_name || '',
+      item.vendor_name || '',
       item.warehouse_name || '',
       item.location_code || '',
       item.batch_number || '',
@@ -150,8 +169,8 @@ const DailyStockReportPage = () => {
     ]);
 
     const dateStr = new Date().toISOString().split('T')[0];
-    exportReportToCsv(headers, rows, `daily_stock_report_${dateStr}.csv`);
-  };
+    exportReportToCsv(headers, rows, `daily_stock_report${supplierSuffix}_${dateStr}.csv`);
+  });
 
   return (
     <div className="space-y-6">
@@ -163,9 +182,9 @@ const DailyStockReportPage = () => {
           { label: 'Reports', to: '/reports' },
           { label: 'Daily Stock Reports' },
         ]}
-        actions={
+        actions={canExport &&
           <Dropdown trigger={
-            <Button aria-haspopup="menu" isDisabled={isLoading} isLoading={exportingDetails}
+            <Button aria-haspopup="menu" isDisabled={isLoading || isPlaceholderData} isLoading={exportingDetails}
               leftIcon={<Download size={16} />} rightIcon={<ChevronDown size={14} />}
               className="bg-emerald-600 hover:bg-emerald-700">
               Export
@@ -261,7 +280,18 @@ const DailyStockReportPage = () => {
       {/* Filters Toolbar */}
       <Card>
         <Card.Body className="p-4">
-          <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(4,minmax(0,1fr))_auto]">
+          <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(5,minmax(0,1fr))_auto]">
+            <select
+              aria-label="Supplier"
+              value={supplierId}
+              onChange={(event) => setSupplierId(event.target.value)}
+              className="w-full rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-primary-500"
+            >
+              <option value="">All Suppliers</option>
+              {suppliers.map((supplier) => (
+                <option key={supplier.id} value={supplier.id}>{supplier.name}</option>
+              ))}
+            </select>
             <div className="relative">
               <Search className="absolute left-3 top-2.5 text-gray-400" size={16} />
               <input
@@ -331,7 +361,7 @@ const DailyStockReportPage = () => {
 
       {/* Table */}
       <Card className="overflow-hidden">
-        {isLoading ? (
+        {isLoading || isPlaceholderData ? (
           <div className="p-12 flex justify-center">
             <Loader />
           </div>
@@ -429,7 +459,7 @@ const DailyStockReportPage = () => {
             <p className="text-xs text-gray-500 mt-1">Posted outward movements included in today&apos;s stock balance</p>
           </div>
         </Card.Header>
-        {isOutwardLoading ? (
+        {isOutwardLoading || isOutwardPlaceholder ? (
           <div className="p-8 flex justify-center"><Loader /></div>
         ) : outwardItems.length === 0 ? (
           <div className="p-8 text-center text-sm text-gray-500">No outward dispatches posted today.</div>

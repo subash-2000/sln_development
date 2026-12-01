@@ -80,7 +80,10 @@ const thR = `${thBase} text-right`;
 const tdBase = 'px-2 py-2.5 align-middle text-sm text-gray-800 whitespace-nowrap';
 const tdR = `${tdBase} text-right tabular-nums whitespace-nowrap`;
 
+import { usePermission } from '../../../components/navigation/section-access';
+
 const RingsDocumentDetailPage = () => {
+  const canExport = usePermission('operations.export');
   const { id } = useParams();
   const { data, isLoading, error } = useQuery({
     queryKey: ['rings-document', id],
@@ -139,7 +142,7 @@ const RingsDocumentDetailPage = () => {
           { label: isInward ? 'Inward' : data.document_type, to: isInward ? '/rings/inward' : undefined },
           { label: data.document_number },
         ]}
-        actions={(
+        actions={canExport && (
           <>
             {(data.document_type === 'PICK' || data.document_type === 'OUTWARD') && (
               <>
@@ -181,10 +184,12 @@ const RingsDocumentDetailPage = () => {
       />
 
       <Card>
-        <Card.Header className="py-3">
+        <Card.Header className={isInward ? 'px-4 py-2.5 sm:px-5' : 'py-3'}>
           <h3 className="text-base font-medium">Header Information</h3>
         </Card.Header>
-        <Card.Body className="grid grid-cols-1 md:grid-cols-3 gap-4 py-4">
+        <Card.Body className={isInward
+          ? 'grid grid-cols-1 gap-x-5 gap-y-2.5 px-4 py-3 sm:grid-cols-2 sm:px-5 lg:grid-cols-4 xl:grid-cols-5'
+          : 'grid grid-cols-1 md:grid-cols-3 gap-4 py-4'}>
           <Field label="Warehouse">{dash(data.warehouse_name)}</Field>
           <Field label="Supplier">{displaySupplier}</Field>
           <Field label="Transaction Date">{dash(data.supplier_document_date)}</Field>
@@ -203,11 +208,14 @@ const RingsDocumentDetailPage = () => {
           <Field label="Packing Weight (kg)">{formatWt(data.packing_weight)}</Field>
           {!isInward && <Field label="Buyer">{dash(data.customer_name)}</Field>}
           {!isInward && <Field label="SLN challan">{dash(data.sln_challan_number)}</Field>}
-          <Field label="Remarks" className="md:col-span-3">{dash(data.remarks)}</Field>
+          {!isInward && <Field label="Remarks" className="md:col-span-3">{dash(data.remarks)}</Field>}
           <Field label="Created At">{formatShortDate(data.created_at)}</Field>
           <Field label="Created By">{dash(data.created_by)}</Field>
           <Field label="Last Updated">{formatShortDate(data.updated_at)}</Field>
           <Field label="Updated By">{dash(data.updated_by)}</Field>
+          {isInward && data.remarks?.trim() && (
+            <Field label="Remarks" className="col-span-full">{data.remarks}</Field>
+          )}
         </Card.Body>
       </Card>
 

@@ -6,7 +6,11 @@ import RowActions from '../../../components/tables/RowActions';
 import ConfirmDialog from '../../../components/modals/ConfirmDialog';
 import { useDeleteRingsInward, useRingsDocuments } from '../hooks/use-rings';
 
+import { usePermission } from '../../../components/navigation/section-access';
+
 const RingsInwardPage = () => {
+  const canEdit = usePermission('operations.inward.edit');
+  const canDelete = usePermission('operations.inward.delete');
   const navigate = useNavigate();
   const [deleteTarget, setDeleteTarget] = useState(null);
   const deleteInward = useDeleteRingsInward();
@@ -57,8 +61,8 @@ const RingsInwardPage = () => {
         <RowActions
           actions={[
             { type: 'view', label: 'View Details', onClick: () => navigate(`/rings/inward/${row.id}`) },
-            { type: 'edit', label: 'Edit Inward', onClick: () => navigate(`/rings/inward/${row.id}/edit`), hidden: row.status === 'CANCELLED' },
-            { type: 'delete', label: 'Delete Inward', onClick: () => setDeleteTarget(row), variant: 'danger' },
+            { type: 'edit', label: 'Edit Inward', onClick: () => navigate(`/rings/inward/${row.id}/edit`), hidden: !canEdit || row.status === 'CANCELLED' },
+            { type: 'delete', label: 'Delete Inward', onClick: () => setDeleteTarget(row), variant: 'danger', hidden: !canDelete },
           ]}
         />
       )}

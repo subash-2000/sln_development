@@ -620,6 +620,8 @@ class ReportingRepository:
                 func.cast(None, Numeric).label("rate"),
                 func.cast(None, Date).label("challan_date"),
                 func.nullif(Product.net_weight, 0).label("ring_weight"),
+                func.cast(None, String).label("supplier_challan_number"),
+                func.cast(None, Date).label("supplier_challan_date"),
             )
             .join(DispatchOrderLine, DispatchOrder.id == DispatchOrderLine.dispatch_order_id)
             .join(Product, DispatchOrderLine.product_id == Product.id)
@@ -673,6 +675,14 @@ class ReportingRepository:
                     func.nullif(RingsDocumentLine.per_ring_weight, 0),
                     func.nullif(Product.net_weight, 0),
                 ).label("ring_weight"),
+                func.coalesce(
+                    func.nullif(func.trim(RingsDocumentLine.source_document_number), ""),
+                    func.nullif(func.trim(RingsDocument.supplier_document_number), ""),
+                ).label("supplier_challan_number"),
+                func.coalesce(
+                    RingsDocumentLine.source_document_date,
+                    RingsDocument.supplier_document_date,
+                ).label("supplier_challan_date"),
             )
             .join(RingsDocumentLine, RingsDocument.id == RingsDocumentLine.document_id)
             .join(Product, RingsDocumentLine.product_id == Product.id)

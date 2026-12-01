@@ -164,7 +164,9 @@ const RingsPickCreatePage = () => {
   }, [isEdit, existingPick, pickId, navigate, reset]);
 
   // Fetch stock across all suppliers for the selected warehouse
-  const { data: stock, isLoading: isStockLoading } = useRingsStock({ warehouse_id: warehouseId });
+  const { data: stock, isLoading: isStockLoading } = useRingsStock(
+    { warehouse_id: warehouseId, by_challan: true }, Boolean(warehouseId),
+  );
   const stockRows = useMemo(() => {
     const rows = (Array.isArray(stock) ? [...stock] : []).filter(
       (row) => Number(row.quantity_available || 0) > 0
@@ -352,6 +354,7 @@ const RingsPickCreatePage = () => {
       );
       if (match) return match;
     }
+    if (line.invoice_number) return null;
     return stockRows.find(
       (row) =>
         String(row.product_id) === String(line.product_id) &&
@@ -555,7 +558,7 @@ const RingsPickCreatePage = () => {
         description={
           isEdit && existingPick?.status === 'POSTED'
             ? 'Posted slip: saving returns stock, updates the slip, then posts dispatch again.'
-            : 'Select product, then the inward invoice. Quantity loads in full and can be split across lines up to that invoice remaining qty.'
+            : 'Select a product, then its inward challan. You can split the remaining quantity across lines.'
         }
         breadcrumbs={[
           { label: 'Picking List', to: '/rings/picks' },
@@ -684,14 +687,16 @@ const RingsPickCreatePage = () => {
                 <Input
                   value={stockSearch}
                   onChange={(e) => setStockSearch(e.target.value)}
-                  placeholder="Search SKU, heat, invoice..."
+                  placeholder="Search SKU, heat, challan..."
                   className="h-8 text-xs px-2"
                 />
               </div>
             </div>
           </Card.Header>
           <Card.Body className="py-2 px-3">
-            {isStockLoading ? (
+            {!warehouseId ? (
+              <p className="text-sm text-gray-500 py-4">Select a warehouse to see available challan stock.</p>
+            ) : isStockLoading ? (
               <p className="text-sm text-gray-500 py-4">Loading stock...</p>
             ) : displayedStockRows.length === 0 ? (
               <p className="text-sm text-gray-500 py-4">No available quantity found matching your filter.</p>
@@ -701,7 +706,7 @@ const RingsPickCreatePage = () => {
                   <thead>
                     <tr className="border-b border-gray-100">
                       <th className={thBase}>Product</th>
-                      <th className={thBase}>Invoice Number</th>
+                      <th className={thBase}>Challan Number</th>
                       <th className={thBase}>DATE</th>
                       <th className={thBase}>TRANSPORTER</th>
                       <th className={thBase}>REC.DATE</th>
@@ -806,7 +811,7 @@ const RingsPickCreatePage = () => {
                 <thead>
                   <tr>
                     <th className={thBase}>Product</th>
-                    <th className={thBase}>Invoice Number</th>
+                    <th className={thBase}>Challan Number</th>
                     <th className={thBase}>DATE</th>
                     <th className={thBase}>TRANSPORTER</th>
                     <th className={thBase}>REC.DATE</th>
@@ -865,15 +870,15 @@ const RingsPickCreatePage = () => {
                             options={invoices}
                             getOptionLabel={(row) =>
                               [
-                                row.dc_number || row.heat_number || 'No invoice',
+                                row.dc_number || row.heat_number || 'No challan',
                                 row.dc_date ? formatShortDate(row.dc_date) : null,
                                 `Available ${formatQty(row.remaining ?? row.quantity_available)}`,
                               ].filter(Boolean).join(' · ')
                             }
                             getOptionValue={(row) => lotId({ ...row, invoice_number: row.dc_number })}
-                            placeholder={line.product_id ? 'Select invoice' : 'Select product first'}
-                            searchPlaceholder="Search invoice..."
-                            emptyText={line.product_id ? 'No invoice remaining for this product' : 'Select product first'}
+                            placeholder={line.product_id ? 'Select challan' : 'Select product first'}
+                            searchPlaceholder="Search challan..."
+                            emptyText={line.product_id ? 'No challan stock remaining for this product' : 'Select product first'}
                             disabled={!line.product_id}
                             className={selectTriggerClass}
                             onChange={(value) => onInvoiceChange(index, value)}
@@ -1006,7 +1011,7 @@ const RingsPickCreatePage = () => {
               </table>
             </div>
             <p className="text-xs text-gray-500 mt-2">
-              Add another line to split the same invoice (example 2000, then 500, then 500). Quantity cannot exceed what remains on that invoice.
+              Add another line to split a challan. Total picked quantity cannot exceed what remains on that challan.
             </p>
           </Card.Body>
           <Card.Footer className="flex justify-end gap-3">
