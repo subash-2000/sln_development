@@ -5,7 +5,7 @@ const Breadcrumb = ({ items = [] }) => {
   if (!items.length) return null;
 
   return (
-    <nav aria-label="Breadcrumb" className="flex items-center text-sm text-gray-500">
+    <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-y-1 text-sm text-gray-500">
       {items.map((item, index) => {
         const isLast = index === items.length - 1;
         return (
@@ -16,7 +16,7 @@ const Breadcrumb = ({ items = [] }) => {
                 {item.label}
               </Link>
             ) : (
-              <span className={isLast ? 'text-gray-700 font-medium' : ''}>{item.label}</span>
+              <span aria-current={isLast ? 'page' : undefined} className={isLast ? 'text-gray-700 font-medium' : ''}>{item.label}</span>
             )}
           </span>
         );

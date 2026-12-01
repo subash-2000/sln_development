@@ -138,8 +138,12 @@ const RingsDocumentDetailPage = () => {
         description={`${data.document_type} · ${workflowLabel(data.workflow)} · ${data.status}`}
         breadcrumbs={[
           { label: 'Dashboard', to: '/dashboard' },
-          { label: 'Operations', to: '/rings/inward' },
-          { label: isInward ? 'Inward' : data.document_type, to: isInward ? '/rings/inward' : undefined },
+          { label: 'Operations' },
+          isInward
+            ? { label: 'Inward', to: '/rings/inward' }
+            : isPick
+              ? { label: 'Picking List', to: '/rings/picks' }
+              : { label: 'Dispatch / Challan', to: '/rings/dispatch' },
           { label: data.document_number },
         ]}
         actions={canExport && (

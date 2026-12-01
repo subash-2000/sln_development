@@ -4,6 +4,7 @@ import Navbar from '../components/navigation/Navbar';
 import { useAuthStore } from '../store/auth.store';
 import { useCompanies } from '../modules/companies/hooks/use-companies';
 import Loader from '../components/common/Loader';
+import WorkspaceBreadcrumbs from '../components/navigation/WorkspaceBreadcrumbs';
 
 /**
  * Main Application Layout
@@ -32,7 +33,7 @@ const MainLayout = () => {
       {/* Main Content Area */}
       <main className="flex flex-1 flex-col overflow-y-auto px-4 pb-4 pt-3 md:px-6 md:pb-6 lg:px-8 lg:pb-8">
         <div className="max-w-[1600px] w-full mx-auto flex-1 flex flex-col">
-          <Outlet />
+          <WorkspaceBreadcrumbs><Outlet /></WorkspaceBreadcrumbs>
         </div>
       </main>
     </div>

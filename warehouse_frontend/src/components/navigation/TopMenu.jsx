@@ -36,7 +36,7 @@ import { clsx } from 'clsx';
 
 import { useVisibleMenu } from './section-access';
 
-const menuItems = [
+export const menuItems = [
   { icon: LayoutDashboard, label: 'Dashboard', path: '/dashboard' },
   { 
     label: 'Masters', 
