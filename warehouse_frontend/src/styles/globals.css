@@ -50,3 +50,77 @@
            outline-none transition-all duration-200;
   }
 }
+
+/* Keep native select behavior while matching the WMS menu styling. */
+@supports (appearance: base-select) and selector(::picker(select)) {
+  select:not([multiple]):not([size]),
+  select:not([multiple]):not([size])::picker(select) {
+    appearance: base-select;
+  }
+
+  select:not([multiple]):not([size])::picker(select) {
+    box-sizing: border-box;
+    margin-block: 0.375rem;
+    min-inline-size: min(anchor-size(width), calc(100vw - 2rem));
+    max-inline-size: min(32rem, calc(100vw - 2rem));
+    max-block-size: min(20rem, 50dvh);
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 0.25rem;
+    border: 1px solid var(--color-gray-200);
+    border-radius: var(--radius-xl);
+    background: white;
+    color: var(--color-gray-800);
+    font: inherit;
+    box-shadow: 0 12px 30px rgb(15 23 42 / 14%);
+  }
+
+  select:not([multiple]):not([size])::picker-icon {
+    color: var(--color-gray-500);
+    font-size: 0.75em;
+  }
+
+  body:has(.main-navigation:hover) select::picker(select) {
+    display: none;
+  }
+
+  select:not([multiple]):not([size]) {
+    align-items: center;
+  }
+
+  select.appearance-none:not([multiple]):not([size])::picker-icon {
+    display: none;
+  }
+
+  select:not([multiple]):not([size]) option {
+    gap: 0.5rem;
+    padding: 0.5rem 0.625rem;
+    border-radius: var(--radius-lg);
+    font: inherit;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+
+  select:not([multiple]):not([size]) option:checked {
+    background: var(--color-primary-50);
+    color: var(--color-primary-700);
+    font-weight: 600;
+  }
+
+  select:not([multiple]):not([size]) option:enabled:is(:hover, :focus-visible) {
+    background: var(--color-primary-100);
+    color: var(--color-primary-800);
+  }
+
+  select:not([multiple]):not([size]) option:disabled {
+    color: var(--color-gray-400);
+  }
+
+  select:not([multiple]):not([size]) option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+    color: var(--color-primary-600);
+  }
+}

@@ -203,7 +203,14 @@ const TopMenu = () => {
   };
 
   return (
-    <nav aria-label="Main navigation" className="flex min-h-11 flex-wrap items-center gap-1 whitespace-nowrap xl:flex-nowrap">
+    <nav
+      aria-label="Main navigation"
+      className="main-navigation flex min-h-11 flex-wrap items-center gap-1 whitespace-nowrap xl:flex-nowrap"
+      onMouseEnter={() => {
+        const focusedSelect = document.activeElement?.closest('select');
+        focusedSelect?.blur();
+      }}
+    >
       {visibleMenu.map((item, index) => (
         <div 
           key={item.label}
