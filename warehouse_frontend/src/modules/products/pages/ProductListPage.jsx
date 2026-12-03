@@ -10,6 +10,14 @@ import ConfirmDialog from '../../../components/modals/ConfirmDialog';
 import { isEntityActive } from '../../../constants/status';
 import ImportModal from '../../../components/tables/ImportModal';
 
+const mostCommon = (rows, key) => {
+  const counts = new Map();
+  for (const row of rows) {
+    if (row[key]) counts.set(row[key], (counts.get(row[key]) ?? 0) + 1);
+  }
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '—';
+};
+
 const ProductListPage = () => {
   const navigate = useNavigate();
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -17,8 +25,9 @@ const ProductListPage = () => {
   const [actionError, setActionError] = useState(null);
   
   const initialColumns = [
-    { key: 'sku', label: 'SKU', sortable: true, widthClass: 'w-32' },
-    { key: 'name', label: 'Product Name', sortable: true },
+    { key: 'sku', label: 'SKU / Product', sortable: true, render: (sku, row) => (
+      <span>{sku}{row.name && row.name !== sku && <span className="block font-normal text-gray-500">{row.name}</span>}</span>
+    ) },
     { key: 'part_number', label: 'Part Number', sortable: true, widthClass: 'w-36' },
     {
       key: 'net_weight',
@@ -208,7 +217,13 @@ const ProductListPage = () => {
         columns={list.columns}
         onToggleColumn={list.toggleColumn}
         actions={renderRowActions}
-        rows={data?.items || []}
+      metrics={(rows, total) => [
+        ['Matching products', total],
+        ['Active SKUs on this page', rows.filter((row) => row.status === 'ACTIVE').length],
+        ['Primary category on this page', mostCommon(rows, 'category_name')],
+        ['Most used UOM on this page', mostCommon(rows, 'uom_code')],
+      ]}
+      rows={data?.items || []}
         isLoading={isLoading}
         isFetching={isFetching}
         error={error}

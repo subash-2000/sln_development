@@ -102,6 +102,12 @@ const BuyerListPage = () => {
           />
         );
       }}
+      metrics={(rows, total) => [
+        ['Matching buyers', total],
+        ['Active on this page', rows.filter((row) => row.status === 'ACTIVE').length],
+        ['Buyers with GSTIN on this page', rows.filter((row) => row.gstin).length],
+        ['Inactive on this page', rows.filter((row) => row.status === 'INACTIVE').length],
+      ]}
       rows={data?.items || []}
       isLoading={isLoading}
       isFetching={isFetching}

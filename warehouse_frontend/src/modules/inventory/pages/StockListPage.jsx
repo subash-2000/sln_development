@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { useListState } from '../../../hooks/use-list-state';
 import { useStock } from '../hooks/use-inventory';
 import ListPage from '../../../components/tables/ListPage';
@@ -9,20 +8,26 @@ import InventoryMasterExportMenu from '../components/InventoryMasterExportMenu';
 import StockListToolbar from '../components/StockListToolbar';
 import { inventoryApi } from '../api/inventory.api';
 import StatusBadge from '../../../components/ui/StatusBadge';
+import { Eye } from 'lucide-react';
+import { Link } from 'react-router-dom';
 
 const StockListPage = () => {
-  const navigate = useNavigate();
   const initialColumns = [
-    { key: 'product_name', label: 'Product', sortable: true },
-    { key: 'sku', label: 'SKU', widthClass: 'w-32' },
+    { key: 'product_name', label: 'Product / SKU', sortable: true, render: (name, row) => (
+      <span>{row.batch_number
+        ? <Link className="font-semibold text-primary-700 hover:underline" to={`/inventory/lots/${encodeURIComponent(row.batch_number)}`}>{name || row.sku}</Link>
+        : name || row.sku}
+        {row.sku && name && row.sku !== name && <span className="block text-gray-500">{row.sku}</span>}</span>
+    ) },
     { key: 'challan_number', label: 'Challan Number', widthClass: 'w-28' },
     { key: 'vendor_name', label: 'Supplier' },
-    { key: 'warehouse_name', label: 'Warehouse' },
-    { key: 'location_name', label: 'Location' },
+    { key: 'warehouse_name', label: 'Warehouse / Location', render: (name, row) => (
+      <span>{name}{row.location_name && <span className="block text-gray-500">{row.location_name}</span>}</span>
+    ) },
     { key: 'quantity_on_hand', label: 'Total Qty', type: 'quantity', widthClass: 'w-28' },
-    { key: 'quantity_available', label: 'Available Qty', type: 'quantity', widthClass: 'w-28' },
+    { key: 'quantity_available', label: 'Available Qty', type: 'quantity', widthClass: 'w-28', className: 'text-emerald-700' },
     { key: 'quantity_reserved', label: 'Reserved Qty', type: 'quantity', widthClass: 'w-28' },
-    { key: 'uom_code', label: 'UOM', widthClass: 'w-20' },
+    { key: 'uom_code', label: 'Unit', widthClass: 'w-20' },
     { key: 'age_label', label: 'Age', widthClass: 'w-24' },
     {
       key: 'age_status',
@@ -72,7 +77,14 @@ const StockListPage = () => {
         { label: 'Stock' }
       ]}
       canCreate={false}
-      customToolbar={
+      metrics={(rows) => [
+        ['SKUs on this page', new Set(rows.map((row) => row.sku).filter(Boolean)).size],
+        ['Available stock on this page', rows.reduce((sum, row) => sum + Number(row.quantity_available || 0), 0)],
+        ['Reserved stock on this page', rows.reduce((sum, row) => sum + Number(row.quantity_reserved || 0), 0)],
+        ['Low stock on this page', rows.filter((row) => Number(row.quantity_available) <= 100).length],
+      ]}
+      headerActions={<InventoryMasterExportMenu vendorId={vendorId} vendors={vendorsData?.items || []} onImported={refetch} />}
+      customToolbar={(pills) => (
         <StockListToolbar
           searchPlaceholder="Search challan or reference..."
           searchValue={list.searchInput}
@@ -82,15 +94,9 @@ const StockListPage = () => {
           columns={list.columns}
           onToggleColumn={list.toggleColumn}
           onRefresh={refetch}
-          inventoryMenu={
-            <InventoryMasterExportMenu
-              vendorId={vendorId}
-              vendors={vendorsData?.items || []}
-              onImported={refetch}
-            />
-          }
+          quickFilterControl={pills}
         />
-      }
+      )}
       quickFilters={[
         { value: 'ALL', label: 'All Stock' },
         { value: 'AVAILABLE', label: 'Available' },
@@ -117,11 +123,9 @@ const StockListPage = () => {
         onPageChange: list.setPage,
         onPageSizeChange: list.setPageSize,
       }}
-      onRowClick={(row) => {
-        if (row.batch_number) {
-          navigate(`/inventory/lots/${encodeURIComponent(row.batch_number)}`);
-        }
-      }}
+      actions={(row) => row.batch_number && <Link aria-label="View lot details"
+        className="rounded-lg p-1.5 text-primary-600 hover:bg-primary-100"
+        to={`/inventory/lots/${encodeURIComponent(row.batch_number)}`}><Eye size={15} /></Link>}
     />
   );
 };

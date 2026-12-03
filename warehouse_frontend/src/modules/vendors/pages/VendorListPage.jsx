@@ -18,7 +18,7 @@ const VendorListPage = () => {
     {
       key: 'packaging_type',
       label: 'Packaging',
-      render: (row) =>
+      render: (_, row) =>
         (row.packaging_type === 'PALLET' ||
         /AGRASEN|FALSAN|UNIQUE|AASHITA/i.test(`${row.code || ''} ${row.name || ''}`)) ? (
           <span className="text-xs px-2 py-0.5 rounded font-medium bg-blue-50 text-blue-700 border border-blue-200">
@@ -138,7 +138,13 @@ const VendorListPage = () => {
         columns={list.columns}
         onToggleColumn={list.toggleColumn}
         actions={renderRowActions}
-        rows={data?.items || []}
+      metrics={(rows, total) => [
+        ['Matching suppliers', total],
+        ['Active on this page', rows.filter((row) => row.status === 'ACTIVE').length],
+        ['Packaging types on this page', new Set(rows.map((row) => row.packaging_type).filter(Boolean)).size],
+        ['Inactive on this page', rows.filter((row) => row.status === 'INACTIVE').length],
+      ]}
+      rows={data?.items || []}
         isLoading={isLoading}
         isFetching={isFetching}
         error={error}

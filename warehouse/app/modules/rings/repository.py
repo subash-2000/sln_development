@@ -62,6 +62,8 @@ class RingsRepository:
         search: str | None = None,
         page: int = 1,
         page_size: int = 25,
+        date_from: date | None = None,
+        date_to: date | None = None,
     ) -> tuple[list[RingsDocument], int]:
         filters = [RingsDocument.company_id == company_id]
         if document_type:
@@ -72,6 +74,12 @@ class RingsRepository:
             filters.append(RingsDocument.vendor_id == vendor_id)
         if status:
             filters.append(RingsDocument.status == status)
+        if date_from or date_to:
+            local_day = cast(func.timezone("Asia/Kolkata", RingsDocument.created_at), Date)
+            if date_from:
+                filters.append(local_day >= date_from)
+            if date_to:
+                filters.append(local_day <= date_to)
         if search:
             term = f"%{search.strip()}%"
             filters.append(

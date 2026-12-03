@@ -96,6 +96,12 @@ const BranchListPage = () => {
       columns={list.columns}
       onToggleColumn={list.toggleColumn}
       actions={renderRowActions}
+      metrics={(rows, total) => [
+        ['Matching branches', total],
+        ['Active on this page', rows.filter((row) => row.status === 'ACTIVE').length],
+        ['Warehouse branches on this page', rows.filter((row) => row.branch_type === 'WAREHOUSE').length],
+        ['Inactive on this page', rows.filter((row) => row.status === 'INACTIVE').length],
+      ]}
       rows={data?.items || []}
       isLoading={isLoading}
       isFetching={isFetching}

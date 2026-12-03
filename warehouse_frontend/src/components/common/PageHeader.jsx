@@ -17,12 +17,12 @@ const PageHeader = ({ title, breadcrumbs, actions, children }) => {
   }, [register, pathname]);
 
   return (
-    <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+    <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
       <div className="space-y-1">
         {(register || breadcrumbs) && <Breadcrumb items={register ? trailFor(pathname, breadcrumbs || []) : breadcrumbs} />}
         {title && <h1 className="sr-only">{title}</h1>}
       </div>
-      {actionContent ? <div className="flex items-center gap-2 shrink-0">{actionContent}</div> : null}
+      {actionContent ? <div className="flex flex-wrap items-center gap-2 md:justify-end">{actionContent}</div> : null}
     </div>
   );
 };

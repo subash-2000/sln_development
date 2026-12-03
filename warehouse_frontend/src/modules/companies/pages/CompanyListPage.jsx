@@ -108,6 +108,12 @@ const CompanyListPage = () => {
       columns={list.columns}
       onToggleColumn={list.toggleColumn}
       actions={renderRowActions}
+      metrics={(rows, total) => [
+        ['Matching companies', total],
+        ['Active on this page', rows.filter((row) => row.status === 'ACTIVE').length],
+        ['Branches on this page', rows.reduce((sum, row) => sum + Number(row.branch_count || 0), 0)],
+        ['Inactive on this page', rows.filter((row) => row.status === 'INACTIVE').length],
+      ]}
       rows={data?.items || []}
       isLoading={isLoading}
       isFetching={isFetching}

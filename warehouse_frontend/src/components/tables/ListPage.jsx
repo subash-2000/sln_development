@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { Plus } from 'lucide-react';
+import { Activity, CheckCircle2, Download, Layers, Plus, Upload } from 'lucide-react';
 import PageHeader from '../common/PageHeader';
 import Button from '../ui/Button';
 import Card from '../ui/Card';
@@ -25,6 +25,9 @@ const ListPage = ({
   onExport,
   onImport,
   toolbarExtra,
+  headerActions,
+  metrics,
+  inlineFilters,
   customToolbar,
   companyControl,
   supplierControl,
@@ -57,35 +60,73 @@ const ListPage = ({
 }) => {
   const inlineStatus = !customToolbar && quickFilters?.length === 3 &&
     ['All', 'Active', 'Inactive'].every((label) => quickFilters.some((option) => option.label === label));
+  const records = rows || [];
+  const total = pagination?.totalRecords ?? records.length;
+  const allLoaded = records.length === total && (!quickFilterValue || quickFilterValue === 'ALL');
+  const visibleFilterOptions = quickFilters?.map((option) => ({
+    ...option,
+    label: allLoaded && ['ALL', 'ACTIVE', 'INACTIVE', 'DRAFT', 'POSTED'].includes(option.value)
+      ? `${option.label} (${option.value === 'ALL' ? total : records.filter((row) => row.status === option.value).length})`
+      : option.label,
+  }));
+  const cards = metrics?.(records, total) ?? [
+    ['Matching records', total],
+    ['Rows on this page', records.length],
+    ['Current page', pagination?.currentPage ?? 1],
+    ['Selected rows', selectedIds?.length ?? 0],
+  ];
+  const icons = [Layers, CheckCircle2, Activity, Layers];
+  const pills = quickFilters?.length && !inlineStatus ? (
+    <QuickFilters options={visibleFilterOptions} value={quickFilterValue} onChange={onQuickFilterChange} />
+  ) : null;
   return (
     <div className="flex-1 flex flex-col space-y-4">
       <PageHeader
         title={title}
+        breadcrumbs={breadcrumbs}
         actions={
-          canCreate && createTo ? (
-            <Link to={createTo}>
-              <Button leftIcon={<Plus size={18} />}>{createLabel}</Button>
-            </Link>
+          (headerActions || onImport || onExport || (canCreate && createTo)) ? (
+            <>
+              {headerActions}
+              {onImport && <Button variant="secondary" leftIcon={<Upload size={16} />} onClick={onImport}>Import</Button>}
+              {onExport && <Button variant="secondary" leftIcon={<Download size={16} />} onClick={onExport}>Export</Button>}
+              {canCreate && createTo && <Link to={createTo}>
+                <Button leftIcon={<Plus size={18} />}>{createLabel}</Button>
+              </Link>}
+            </>
           ) : null
         }
       />
 
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {cards.map(([label, value], index) => {
+          const Icon = icons[index];
+          return <Card key={label} className="flex min-w-0 items-center gap-3 border border-gray-200 p-3 shadow-xs">
+            <span className="shrink-0 rounded-lg bg-primary-50 p-2 text-primary-700"><Icon size={17} /></span>
+            <div className="min-w-0">
+              <div className="text-xs font-medium text-gray-600">{label}</div>
+              <div className="break-words text-lg font-semibold text-gray-900">{isLoading ? '—' : typeof value === 'number' ? value.toLocaleString('en-IN') : value}</div>
+            </div>
+          </Card>;
+        })}
+      </div>
+
       <Card className="overflow-visible">
-        <Card.Body className="p-4 space-y-4">
-          {customToolbar || (
+        <Card.Body className="p-3">
+          {(typeof customToolbar === 'function' ? customToolbar(pills) : customToolbar) || (
             <ListToolbar
               searchPlaceholder={searchPlaceholder}
               searchWidthClass={searchWidthClass}
               searchValue={searchValue}
               onSearchChange={onSearchChange}
               onRefresh={onRefresh}
-              onExport={onExport}
-              onImport={onImport}
               companyControl={
                 supplierControl || companyControl || (showSupplierFilter ? <VendorFilter /> : null)
               }
               filterControl={
                 <>
+                {inlineFilters}
+                {pills}
                 {inlineStatus && (
                   <select
                     aria-label="Status"
@@ -93,8 +134,8 @@ const ListPage = ({
                     value={quickFilterValue ?? quickFilters[0].value}
                     onChange={(event) => onQuickFilterChange(quickFilters[event.target.selectedIndex].value)}
                   >
-                    {quickFilters.map(({ value, label }) => (
-                      <option key={value} value={value}>{label === 'All' ? 'All statuses' : label}</option>
+                    {visibleFilterOptions.map(({ value, label }) => (
+                      <option key={value} value={value}>{value === 'ALL' ? label.replace(/^All/, 'All statuses') : label}</option>
                     ))}
                   </select>
                 )}
@@ -117,15 +158,7 @@ const ListPage = ({
               extraActions={toolbarExtra}
             />
           )}
-          {quickFilters && !inlineStatus && (
-            <div className="pt-3 border-t border-gray-100">
-              <QuickFilters
-                options={quickFilters}
-                value={quickFilterValue}
-                onChange={onQuickFilterChange}
-              />
-            </div>
-          )}
+          {customToolbar && typeof customToolbar !== 'function' && pills}
         </Card.Body>
       </Card>
 

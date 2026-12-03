@@ -8,6 +8,9 @@ import { useDeleteRingsInward, useRingsDocuments } from '../hooks/use-rings';
 
 import { usePermission } from '../../../components/navigation/section-access';
 
+const indiaDay = (value) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(value);
+const dateFilterClass = 'h-9 rounded-lg border border-gray-200 bg-gray-50 px-2 text-xs';
+
 const RingsInwardPage = () => {
   const canEdit = usePermission('operations.inward.edit');
   const canDelete = usePermission('operations.inward.delete');
@@ -48,6 +51,14 @@ const RingsInwardPage = () => {
       searchValue={list.searchInput}
       onSearchChange={list.setSearchInput}
       onRefresh={refetch}
+      inlineFilters={<div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Date range">
+        <input type="date" aria-label="From date" className={dateFilterClass} value={list.filters.date_from || ''}
+          max={list.filters.date_to || undefined}
+          onChange={(event) => list.setFilters({ ...list.filters, date_from: event.target.value })} />
+        <input type="date" aria-label="To date" className={dateFilterClass} value={list.filters.date_to || ''}
+          min={list.filters.date_from || undefined}
+          onChange={(event) => list.setFilters({ ...list.filters, date_to: event.target.value })} />
+      </div>}
       quickFilters={[
         { value: 'ALL', label: 'All' },
         { value: 'DRAFT', label: 'Draft' },
@@ -66,6 +77,12 @@ const RingsInwardPage = () => {
           ]}
         />
       )}
+      metrics={(rows, total) => [
+        ['Matching inwards', total],
+        ['Drafts on this page', rows.filter((row) => row.status === 'DRAFT').length],
+        ['Completed today on this page', rows.filter((row) => row.status === 'POSTED' && row.created_at && indiaDay(new Date(row.created_at)) === indiaDay(new Date())).length],
+        ['Gross weight on this page (kg)', rows.reduce((sum, row) => sum + Number(row.gross_weight || 0), 0)],
+      ]}
       rows={data?.items || []}
       isLoading={isLoading}
       isFetching={isFetching}

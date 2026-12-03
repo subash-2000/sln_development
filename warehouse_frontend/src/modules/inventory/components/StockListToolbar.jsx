@@ -20,11 +20,11 @@ const StockListToolbar = ({
   columns,
   onToggleColumn,
   onRefresh,
-  inventoryMenu,
+  quickFilterControl,
 }) => {
   return (
     <div
-      className="grid w-full grid-cols-1 gap-2 md:grid-cols-[minmax(10rem,12rem)_minmax(0,1fr)_minmax(0,1fr)_auto] md:items-center md:gap-x-2 md:gap-y-2"
+      className="grid w-full grid-cols-1 items-center gap-2 lg:grid-cols-[minmax(9rem,1fr)_minmax(9rem,1fr)_minmax(9rem,1fr)_auto_auto]"
     >
       <div className="relative min-w-0">
         <Search
@@ -49,6 +49,7 @@ const StockListToolbar = ({
 
       <VendorFilter layout="toolbar" className="min-w-0" />
 
+      {quickFilterControl}
       <div className="flex items-center justify-end gap-1.5 shrink-0 md:pl-1">
         {columns && onToggleColumn && (
           <ColumnSelector columns={columns} onToggleColumn={onToggleColumn} />
@@ -64,7 +65,6 @@ const StockListToolbar = ({
             <RotateCcw size={18} />
           </Button>
         )}
-        {inventoryMenu}
       </div>
     </div>
   );

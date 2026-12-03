@@ -1,5 +1,5 @@
 import { twMerge } from 'tailwind-merge';
-import { ChevronUp, ChevronDown } from 'lucide-react';
+import { ChevronUp, ChevronDown, Copy, Eye } from 'lucide-react';
 import TableSkeleton from './TableSkeleton';
 import Pagination from './Pagination';
 import EmptyState from '../feedback/EmptyState';
@@ -76,7 +76,7 @@ const DataTable = ({
   return (
     <div className={twMerge('w-full flex-1 flex flex-col justify-between', className)}>
       <div className={twMerge('overflow-x-auto rounded-xl border border-gray-200 bg-white min-h-[260px]', isFetching && 'opacity-80')}>
-        <table className="w-full text-sm text-left text-gray-700">
+        <table className="w-full text-xs text-left text-gray-700 tabular-nums">
           <thead className="bg-gray-50 text-gray-600 uppercase text-xs font-semibold border-b border-gray-200 sticky top-0 z-10">
             <tr>
               {selectable && (
@@ -96,7 +96,7 @@ const DataTable = ({
                 <th
                   key={column.key}
                   className={twMerge(
-                    'px-4 py-3 whitespace-nowrap',
+                    'px-2.5 py-2.5 leading-tight',
                     column.sortable && 'hover:bg-gray-100',
                     align === 'right' && 'text-right',
                     align === 'center' && 'text-center',
@@ -150,14 +150,14 @@ const DataTable = ({
                 );
               })}
               {actions && (
-                <th className="px-4 py-3 w-16 text-right font-semibold">Actions</th>
+                <th scope="col" className="sticky right-0 z-10 w-16 bg-gray-50 px-3 py-2.5 text-right font-semibold shadow-[-4px_0_6px_-5px_#64748b]">Actions</th>
               )}
             </tr>
           </thead>
           <tbody className="divide-y divide-gray-100">
             {data.length === 0 ? (
               <tr>
-                <td colSpan={visibleColumns.length + (selectable ? 1 : 0)}>
+                <td colSpan={visibleColumns.length + Number(selectable) + Number(Boolean(actions))}>
                   <EmptyState
                     title={emptyTitle}
                     description={emptyDescription}
@@ -172,7 +172,7 @@ const DataTable = ({
               data.map((row, rowIndex) => (
                 <tr
                   key={row.id || rowIndex}
-                  className={twMerge('hover:bg-blue-50/30 transition-colors', onRowClick && 'cursor-pointer')}
+                  className={twMerge('group hover:bg-blue-50/40 transition-colors', onRowClick && 'cursor-pointer')}
                   onClick={() => onRowClick?.(row)}
                 >
                   {selectable && (
@@ -192,19 +192,45 @@ const DataTable = ({
                       <td
                         key={column.key}
                         className={twMerge(
-                          'px-4 py-3 max-w-[18rem] truncate',
+                          'max-w-[16rem] px-2.5 py-2.5 align-middle break-words',
                           align === 'right' && 'text-right font-medium tabular-nums',
-                          align === 'center' && 'text-center'
+                          align === 'center' && 'text-center',
+                          column.className
                         )}
-                        title={typeof value === 'string' ? value : undefined}
                       >
-                        {renderTypedValue(column, value, row)}
+                        {column.key === 'gstin' && value ? (
+                          <div className="flex items-center gap-1 whitespace-nowrap">
+                            <span>{value}</span>
+                            <button type="button" aria-label={`Copy GSTIN ${value}`}
+                              className="group/copy relative rounded p-1 text-gray-500 hover:bg-primary-50 hover:text-primary-700"
+                              onClick={async (event) => {
+                                event.stopPropagation();
+                                try { await navigator.clipboard.writeText(value); }
+                                catch { window.alert('Could not copy GSTIN.'); }
+                              }}>
+                              <Copy size={13} />
+                              <span aria-hidden="true" className="pointer-events-none absolute bottom-full right-0 z-10 hidden whitespace-nowrap rounded bg-gray-900 px-2 py-1 text-xs text-white group-hover/copy:block group-focus-visible/copy:block">
+                                Copy GSTIN
+                              </span>
+                            </button>
+                          </div>
+                        ) : onRowClick && value && ['code', 'sku', 'document_number', 'product_name'].includes(column.key) ? (
+                          <button type="button" className="text-left font-semibold text-primary-700 hover:underline"
+                            onClick={(event) => { event.stopPropagation(); onRowClick(row); }}>
+                            {renderTypedValue(column, value, row)}
+                          </button>
+                        ) : renderTypedValue(column, value, row)}
                       </td>
                     );
                   })}
                   {actions && (
-                    <td className="px-4 py-3 text-right" onClick={(event) => event.stopPropagation()}>
-                      {actions(row)}
+                    <td className="sticky right-0 z-[1] bg-white px-3 py-2.5 text-right shadow-[-4px_0_6px_-5px_#64748b] group-hover:bg-primary-50" onClick={(event) => event.stopPropagation()}>
+                      <div className="flex items-center justify-end gap-1">
+                        {onRowClick && <button type="button" aria-label="View details"
+                          className="rounded-lg p-1.5 text-primary-600 hover:bg-primary-100"
+                          onClick={() => onRowClick(row)}><Eye size={15} /></button>}
+                        {actions(row)}
+                      </div>
                     </td>
                   )}
                 </tr>

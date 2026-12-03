@@ -24,8 +24,9 @@ const RowActions = ({ actions = [] }) => {
 
   return (
     <Dropdown
+      floating
       trigger={
-        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-full">
+        <Button aria-label="Row actions" variant="ghost" size="icon" className="h-8 w-8 rounded-full">
           <MoreVertical size={18} className="text-gray-500" />
         </Button>
       }

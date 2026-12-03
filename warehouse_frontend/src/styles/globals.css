@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
 @theme {
+  --color-gray-50: #f8fafc;
+  --color-gray-200: #e2e8f0;
   --color-primary-50: #eff6ff;
   --color-primary-100: #dbeafe;
   --color-primary-200: #bfdbfe;
@@ -29,6 +31,7 @@
   body {
     @apply bg-gray-50 text-gray-900 antialiased;
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
   }
 }
 
