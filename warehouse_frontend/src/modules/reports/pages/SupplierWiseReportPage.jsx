@@ -91,11 +91,11 @@ const SupplierWiseReportPage = () => {
   };
 
   const handleExportExcel = () => {
-    exportSupplierWiseReportToExcel(filteredItems, {
+    exportSupplierWiseReportToExcel({
       vendor_name: selectedSupplier,
       stock_level: stockLevelFilter,
       search: searchTerm,
-    });
+    }).catch((error) => window.alert(error.message));
   };
 
   const handleExportCsv = () => {

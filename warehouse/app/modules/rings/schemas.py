@@ -243,6 +243,7 @@ class RingsStockRow(BaseModel):
     received_date: date | None = None
     total_boxes: int = 0
     box_qty_text: str | None = None
+    remarks: str | None = None
     unit_rate: Decimal | None = None
     basic_value: Decimal | None = None
     age_of_days: int | None = None

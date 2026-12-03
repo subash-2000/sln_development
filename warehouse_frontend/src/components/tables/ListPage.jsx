@@ -41,6 +41,7 @@ const ListPage = ({
   onClearFilters,
   hasActiveFilters,
   columns,
+  singleLine,
   onToggleColumn,
   rows,
   actions, // Row actions (function returning RowActions component)
@@ -164,6 +165,7 @@ const ListPage = ({
 
       <DataTable
         className="flex-1"
+        singleLine={singleLine}
         columns={columns}
         data={rows}
         actions={actions}

@@ -350,20 +350,8 @@ async def export_report_excel_post(
         )
 
     elif r_type in {"supplier_wise", "vendor_stock"}:
-        filters = InventoryReportFilter(vendor_name=payload.vendor_name, search=payload.search)
-        items = []
-        page_size = 1000
-        offset = 0
-        while True:
-            batch = await service.repo.get_vendor_stock_report(company_id, filters, skip=offset, limit=page_size)
-            items.extend(batch)
-            if len(batch) < page_size:
-                break
-            offset += page_size
-        if payload.stock_level == "AVAILABLE_ONLY":
-            items = [row for row in items if (row["quantity_available"] or 0) > 0]
-        elif payload.stock_level == "LOW_STOCK":
-            items = [row for row in items if (row["quantity_available"] or 0) <= 100]
+        filters = InventoryReportFilter(vendor_id=payload.vendor_id, vendor_name=payload.vendor_name, search=payload.search)
+        items = await service.repo.get_supplier_stock_export(company_id, filters, payload.stock_level)
         content, filename = export_exact_type_wise_stock(
             items,
             vendor_name=payload.vendor_name,
@@ -508,7 +496,7 @@ async def export_report_excel(
             vendor_name=vendor_name,
             search=search,
         )
-        rows = await service.repo.get_vendor_stock_report(company_id, filters, skip=0, limit=2000)
+        rows = await service.repo.get_supplier_stock_export(company_id, filters)
         content, filename = export_exact_type_wise_stock(rows, vendor_name=vendor_name, sheet_name="Type Wise Stock")
 
     elif r_type in {"daily_stock", "current_stock"}:

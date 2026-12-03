@@ -9,7 +9,8 @@ const today = () => new Date().toISOString().slice(0, 10);
 const RingsStockPage = () => {
   const [asOf, setAsOf] = useState(today());
   const { data: stock, isLoading, error, refetch } = useRingsStock();
-  const { data: closing } = useRingsDayClose({ as_of: asOf }, !!asOf);
+  const { data: closing, isFetching: isClosingFetching, error: closingError, refetch: refetchClosing } =
+    useRingsDayClose({ as_of: asOf }, !!asOf);
   const rows = Array.isArray(stock) ? stock : [];
   const closeRows = Array.isArray(closing) ? closing : [];
 
@@ -88,11 +89,18 @@ const RingsStockPage = () => {
                   <td>{row.closing_qty}</td>
                 </tr>
               ))}
-              {closeRows.length === 0 && (
-                <tr><td colSpan={6} className="py-6 text-center text-gray-400">No movements on this date</td></tr>
+              {closeRows.length === 0 && !closingError && (
+                <tr><td colSpan={6} className="py-6 text-center text-gray-500">
+                  {!asOf ? 'Select a closing date' : isClosingFetching ? 'Loading closing balances…' : 'No stock or movements on this date'}
+                </td></tr>
               )}
             </tbody>
           </table>
+          {closingError && (
+            <p role="alert" className="text-sm text-red-600">
+              Could not load closing balances. <button type="button" className="underline" onClick={() => refetchClosing()}>Retry</button>
+            </p>
+          )}
         </Card.Body>
       </Card>
     </div>

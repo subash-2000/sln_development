@@ -1415,6 +1415,8 @@ class RingsService:
                     dc_number=challan, dc_date=line.source_document_date or doc.supplier_document_date,
                     received_date=line.received_date or doc.received_date,
                     transporter_name=line.transporter_name or doc.transporter_name,
+                    lr_number=line.lr_number or doc.lr_number, lr_date=line.lr_date or doc.lr_date,
+                    remarks=line.remarks or doc.remarks,
                     unit_rate=line.unit_rate, per_ring_weight=line.per_ring_weight,
                     qty_per_pallet=line.qty_per_pallet,
                 )
@@ -1422,6 +1424,9 @@ class RingsService:
             row.inward_quantity += line.quantity
             row.pallet_count += int(line.pallet_count or 0)
             row.total_boxes += int(line.box_count or 0)
+            box_detail = box_star_qty(line.box_count, line.qty_per_box, 0, 0)
+            if box_detail:
+                row.box_qty_text = " + ".join(filter(None, (row.box_qty_text, box_detail)))
 
         available_by_heat = {
             key: max(Decimal("0"), quantity - draft_by_heat.get(key, Decimal("0")))

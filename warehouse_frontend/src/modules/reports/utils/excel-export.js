@@ -68,9 +68,6 @@ const salesColumns = [
   ["Tax Invoice Date","sales_tax_invoice_date"],
   ["Tax Inv Amount","sales_tax_invoice_amount","0.00"],
   ["Tracking","sales_tax_tracking_status"],
-  ["E-Way Bill Number","sales_tax_eway_bill_number"],
-  ["Remark","sales_tax_invoice_remarks"],
-  ["ACKN Copies Status","sales_tax_ackn_copies_status"],
   ["Pallets","pallet_count","0"],
   ["QTY","quantity","0.###"],
   ["Rate (₹)","unit_rate","0.0000"],
@@ -82,6 +79,9 @@ const salesColumns = [
   ["RING WT (kg)","per_ring_weight","0.000"],
   ["Packing Wt (kg)","packing_weight","0.000"],
   ["Gross Wt (kg)","gross_weight","0.000"],
+  ["E-Way Bill Number","sales_tax_eway_bill_number"],
+  ["ACKN Copies Status","sales_tax_ackn_copies_status"],
+  ["Remark","sales_tax_invoice_remarks"],
 ];
 
 export async function exportRingsSalesToExcel(rows, totals) {
@@ -430,103 +430,13 @@ export const exportDailyStockReportToExcel = async (items = [], filters = {}) =>
 // ---------------------------------------------------------------------------
 // 4. SUPPLIER WISE REPORT EXCEL EXPORT (Sheet: "Type Wise Stock")
 // ---------------------------------------------------------------------------
-export const exportSupplierWiseReportToExcel = async (items = [], filters = {}) => {
+export const exportSupplierWiseReportToExcel = async (filters = {}) => {
   const dateStr = new Date().toISOString().split('T')[0];
   const safeSupplier = (filters.vendor_name || 'All_Suppliers').replace(/[^a-zA-Z0-9_-]/g, '_');
   const filename = `Type_Wise_Stock_${safeSupplier}_${dateStr}.xlsx`;
 
-  await downloadExactExcelFromServer('supplier_wise', items, filters, filename, async () => {
-    const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet('Type Wise Stock', { views: [{ showGridLines: true }] });
-
-    ws.columns = [
-      { width: 4 },
-      { width: 18 }, { width: 14 }, { width: 14 }, { width: 14 },
-      { width: 14 }, { width: 18 }, { width: 14 }, { width: 12 },
-      { width: 20 }, { width: 14 }, { width: 10 }, { width: 16 },
-      { width: 16 }, { width: 14 }, { width: 14 }, { width: 14 },
-      { width: 18 }
-    ];
-
-    const vendorTitle = filters.vendor_name ? filters.vendor_name.toUpperCase() : 'ALL SUPPLIERS';
-    ws.mergeCells('B2:R2');
-    const tCell = ws.getCell('B2');
-    tCell.value = `${vendorTitle} Stock as on `;
-    tCell.font = { name: 'Bookman Old Style', size: 14, bold: true };
-    tCell.alignment = { horizontal: 'center' };
-
-    ws.getCell('O3').value = dateStr;
-    ws.getCell('P3').value = dateStr;
-
-    const headers = [
-      '', 'TYPES', 'CHALLAN NUMBER', 'CHALLAN DATE', 'L.R. NO', 'LR DATE', 'TRANSPORTER', 'RECEIVED DATE',
-      'Total Boxes', 'Box * Qty', 'QTY (in Nos)', 'RATE', 'Basic Value', 'Heat No',
-      'Age from DC', 'Age from Rec', '', 'Remarks', 'SUPPLIER'
-    ];
-    const hRow = ws.getRow(4);
-    headers.forEach((h, i) => {
-      if (i >= 1) {
-        const c = hRow.getCell(i + 1);
-        c.value = h;
-        c.font = { name: 'Bookman Old Style', size: 10, bold: true };
-        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFD9D9D9' } };
-        c.alignment = { horizontal: 'center', wrapText: true };
-        c.border = { top: { style: 'thin' }, bottom: { style: 'thin' } };
-      }
-    });
-
-    let currRow = 5;
-    items.forEach((item) => {
-      const row = ws.getRow(currRow);
-      const qty = Number(item.quantity_on_hand) || Number(item.quantity) || 0;
-      const rate = Number(item.rate) || 10.03;
-      const recDate = item.received_date || item.receipt_date;
-      const challanDate = item.challan_date || item.supplier_document_date;
-
-      row.getCell(2).value = item.sku || item.product_code || item.product_name || '-';
-      row.getCell(3).value = item.challan_number || item.challan_no || item.supplier_document_number || null;
-      row.getCell(4).value = challanDate || null;
-      row.getCell(5).value = item.lr_number || null;
-      row.getCell(6).value = item.lr_date || null;
-      row.getCell(7).value = item.transporter_name || null;
-      row.getCell(8).value = recDate || null;
-      row.getCell(9).value = 1;
-      row.getCell(10).value = `1*${qty}`;
-      row.getCell(11).value = qty;
-      row.getCell(12).value = rate;
-      row.getCell(13).value = { formula: `=+K${currRow}*L${currRow}` };
-      row.getCell(14).value = item.heat_number || item.batch_number || null;
-      if (challanDate) row.getCell(15).value = { formula: `=$O$3-D${currRow}` };
-      if (recDate) row.getCell(16).value = { formula: `=$P$3-H${currRow}` };
-      row.getCell(18).value = item.remarks || '-';
-      row.getCell(19).value = item.vendor_name || null;
-
-      for (let c = 2; c <= 19; c++) {
-        row.getCell(c).font = { name: 'Bookman Old Style', size: 10 };
-        row.getCell(c).border = { bottom: { style: 'thin', color: { argb: 'FFEEEEEE' } } };
-      }
-      currRow++;
-    });
-
-    const lastDataRow = Math.max(currRow - 1, 5);
-    const totRowIdx = currRow + 1;
-    ws.mergeCells(`B${totRowIdx}:H${totRowIdx}`);
-    ws.getCell(`B${totRowIdx}`).value = 'Total';
-    ws.getCell(`B${totRowIdx}`).font = { name: 'Bookman Old Style', size: 10, bold: true };
-    ws.getCell(`B${totRowIdx}`).alignment = { horizontal: 'center' };
-
-    const totRow = ws.getRow(totRowIdx);
-    totRow.getCell(9).value = { formula: `=SUM(I5:I${lastDataRow})` };
-    totRow.getCell(11).value = { formula: `=SUM(K5:K${lastDataRow})` };
-    totRow.getCell(13).value = { formula: `=SUM(M5:M${lastDataRow})` };
-
-    for (let c = 2; c <= 18; c++) {
-      totRow.getCell(c).font = { name: 'Bookman Old Style', size: 10, bold: true };
-      totRow.getCell(c).border = { top: { style: 'thin' }, bottom: { style: 'double' } };
-    }
-
-    await saveExcelJSWorkbook(wb, filename);
-  });
+  const exported = await downloadExactExcelFromServer('supplier_wise', [], filters, filename);
+  if (!exported) throw new Error('Could not download supplier challan stock.');
 };
 
 // ---------------------------------------------------------------------------

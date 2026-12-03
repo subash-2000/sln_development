@@ -40,6 +40,7 @@ const renderTypedValue = (column, value, row) => {
 
 const DataTable = ({
   columns,
+  singleLine = false,
   data = [],
   isLoading = false,
   isFetching = false,
@@ -76,7 +77,7 @@ const DataTable = ({
   return (
     <div className={twMerge('w-full flex-1 flex flex-col justify-between', className)}>
       <div className={twMerge('overflow-x-auto rounded-xl border border-gray-200 bg-white min-h-[260px]', isFetching && 'opacity-80')}>
-        <table className="w-full text-xs text-left text-gray-700 tabular-nums">
+        <table className={twMerge('w-full text-xs text-left text-gray-700 tabular-nums', singleLine && 'whitespace-nowrap')}>
           <thead className="bg-gray-50 text-gray-600 uppercase text-xs font-semibold border-b border-gray-200 sticky top-0 z-10">
             <tr>
               {selectable && (
@@ -192,7 +193,8 @@ const DataTable = ({
                       <td
                         key={column.key}
                         className={twMerge(
-                          'max-w-[16rem] px-2.5 py-2.5 align-middle break-words',
+                          'px-2.5 py-2.5 align-middle',
+                          !singleLine && 'max-w-[16rem] break-words',
                           align === 'right' && 'text-right font-medium tabular-nums',
                           align === 'center' && 'text-center',
                           column.className

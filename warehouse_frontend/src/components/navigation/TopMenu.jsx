@@ -44,26 +44,26 @@ export const menuItems = [
       { 
         label: 'Entity Management', 
         items: [
-          { icon: Building2, label: 'Companies', description: 'Manage legal entities and GSTINs', path: '/companies' },
-          { icon: GitBranch, label: 'Branches', description: 'Manage company sites', path: '/branches' },
+          { icon: Building2, label: 'Companies', path: '/companies' },
+          { icon: GitBranch, label: 'Branches', path: '/branches' },
         ]
       },
       { 
         label: 'Business Partners', 
         items: [
-          { icon: Users, label: 'Suppliers', description: 'Manage vendors and packaging', path: '/suppliers' },
-          { icon: UserCircle, label: 'Customers', description: 'Manage customer accounts', path: '/customers' },
-          { icon: FileSpreadsheet, label: 'Supplier Pricing Master', description: 'Set supplier service rates', path: '/finance/customer-pricing' },
-          { icon: Store, label: 'Buyers', description: 'Manage buyers and supplier links', path: '/buyers' },
-          { icon: Truck, label: 'Transport', description: 'Manage carriers and vehicles', path: '/transport' },
+          { icon: Users, label: 'Suppliers', path: '/suppliers' },
+          { icon: UserCircle, label: 'Customers', path: '/customers' },
+          { icon: FileSpreadsheet, label: 'Supplier Pricing Master', path: '/finance/customer-pricing' },
+          { icon: Store, label: 'Buyers', path: '/buyers' },
+          { icon: Truck, label: 'Transport', path: '/transport' },
         ]
       },
       { 
         label: 'Inventory Items', 
         items: [
-          { icon: Package, label: 'Products', description: 'Manage SKUs, weights and HSN codes', path: '/products' },
-          { icon: LayoutDashboard, label: 'Product Categories', description: 'Organize the product catalog', path: '/products/categories' },
-          { icon: Database, label: 'Units of Measure', description: 'Manage stock units', path: '/products/uom' },
+          { icon: Package, label: 'Products', path: '/products' },
+          { icon: LayoutDashboard, label: 'Product Categories', path: '/products/categories' },
+          { icon: Database, label: 'Units of Measure', path: '/products/uom' },
         ]
       },
     ]
@@ -74,16 +74,16 @@ export const menuItems = [
       { 
         label: 'Storage Structure', 
         items: [
-          { icon: Warehouse, label: 'Warehouses', description: 'Manage storage facilities', path: '/warehouses' },
-          { icon: MapPin, label: 'Zones & Locations', description: 'Organize warehouse locations', path: '/locations' },
-          { icon: Layers, label: 'Racks', description: 'Manage storage racks', path: '/racks' },
-          { icon: Box, label: 'Bins', description: 'Manage bin locations', path: '/bins' },
+          { icon: Warehouse, label: 'Warehouses', path: '/warehouses' },
+          { icon: MapPin, label: 'Zones & Locations', path: '/locations' },
+          { icon: Layers, label: 'Racks', path: '/racks' },
+          { icon: Box, label: 'Bins', path: '/bins' },
         ]
       },
       {
         label: 'Return Mgmt',
         items: [
-          { icon: RotateCcw, label: 'Returns & Rejections', description: 'Track returned and rejected stock', path: '/rejection-returns' },
+          { icon: RotateCcw, label: 'Returns & Rejections', path: '/rejection-returns' },
         ]
       }
     ]
@@ -164,18 +164,18 @@ export const menuItems = [
       {
         label: 'Logistics & Movement',
         items: [
-          { icon: Truck, label: 'Vehicle Reports', description: 'Review incoming and outgoing trips', path: '/reports/vehicles' },
-          { icon: ArrowDownLeft, label: 'Inward Reports', description: 'Review incoming stock and GRNs', path: '/reports/inward' },
-          { icon: ArrowUpRight, label: 'Outward Reports', description: 'Review stock dispatches', path: '/reports/outward' },
+          { icon: Truck, label: 'Vehicle Reports', path: '/reports/vehicles' },
+          { icon: ArrowDownLeft, label: 'Inward Reports', path: '/reports/inward' },
+          { icon: ArrowUpRight, label: 'Outward Reports', path: '/reports/outward' },
         ]
       },
       {
         label: 'Stock & Finance',
         items: [
-          { icon: Boxes, label: 'Daily Stock Reports', description: 'Review stock balances and movements', path: '/reports/daily-stock' },
-          { icon: Building2, label: 'Supplier Reports', description: 'Review stock by supplier', path: '/reports/supplier-wise' },
-          { icon: BarChart3, label: 'Sales Report', description: 'Review challans and supplier invoices', path: '/rings/sales' },
-          { icon: FileSpreadsheet, label: 'Invoice Reports', description: 'Review invoices and tax totals', path: '/reports/invoices' },
+          { icon: Boxes, label: 'Daily Stock Reports', path: '/reports/daily-stock' },
+          { icon: Building2, label: 'Supplier Reports', path: '/reports/supplier-wise' },
+          { icon: BarChart3, label: 'Sales Report', path: '/rings/sales' },
+          { icon: FileSpreadsheet, label: 'Invoice Reports', path: '/reports/invoices' },
         ]
       }
     ]
@@ -265,20 +265,14 @@ const TopMenu = () => {
                             to={subItem.path}
                             onClick={() => setActiveMenu(null)}
                             className={clsx(
-                              "flex items-center px-3 py-1.5 text-sm rounded-lg transition-colors",
-                              subItem.description && "min-w-52 gap-2",
+                              "flex items-center gap-2.5 px-3 py-1.5 text-sm rounded-lg transition-colors",
                               isSubActive 
                                 ? "bg-primary-50 text-primary-700 font-semibold" 
                                 : "text-gray-600 hover:bg-gray-50 hover:text-gray-900"
                             )}
                           >
-                            <Icon size={14} className={clsx("shrink-0", !subItem.description && "mr-2.5", isSubActive ? "text-primary-600" : "text-gray-400")} />
-                            <span className="min-w-0">
-                              <span className="block truncate">{subItem.label}</span>
-                              {subItem.description && (
-                                <span className="block truncate text-xs font-normal text-gray-500">{subItem.description}</span>
-                              )}
-                            </span>
+                            <Icon size={14} className={clsx("shrink-0", isSubActive ? "text-primary-600" : "text-gray-400")} />
+                            <span>{subItem.label}</span>
                           </NavLink>
                         );
                       })}

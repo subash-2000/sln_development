@@ -188,9 +188,6 @@ const RingsSalesPage = () => {
                     <th className={`${thLeft} min-w-[110px]`}>Tax Invoice Date</th>
                     <th className={`${thRight} min-w-[130px]`}>Tax Inv Amount</th>
                     <th className={`${thCenter} min-w-[100px]`}>Tracking</th>
-                    <th className={thLeft}>E-Way Bill Number</th>
-                    <th className={thLeft}>Remark</th>
-                    <th className={thLeft}>ACKN Copies Status</th>
                     <th className={`${thRight} min-w-[80px]`}>Pallets</th>
                     <th className={`${thRight} min-w-[110px]`}>QTY</th>
                     <th className={`${thRight} min-w-[90px]`}>Rate (₹)</th>
@@ -202,6 +199,9 @@ const RingsSalesPage = () => {
                     <th className={`${thRight} min-w-[110px]`}>RING WT (kg)</th>
                     <th className={`${thRight} min-w-[110px]`}>Packing Wt (kg)</th>
                     <th className={`${thRight} min-w-[110px]`}>Gross Wt (kg)</th>
+                    <th className={thLeft}>E-Way Bill Number</th>
+                    <th className={thLeft}>ACKN Copies Status</th>
+                    <th className={thLeft}>Remark</th>
                     <th className={`${thCenter} min-w-[110px]`}>Actions</th>
                   </tr>
                 </thead>
@@ -217,9 +217,6 @@ const RingsSalesPage = () => {
                       <td className={tdLeft}>{row.sales_tax_invoice_date || '—'}</td>
                       <td className={tdRight}>{row.sales_tax_invoice_amount ? formatCurrency(row.sales_tax_invoice_amount) : '—'}</td>
                       <td className={tdCenter}>{row.sales_tax_tracking_status}</td>
-                      <td className={tdLeft}>{row.sales_tax_eway_bill_number || '—'}</td>
-                      <td className={tdLeft}>{row.sales_tax_invoice_remarks || '—'}</td>
-                      <td className={tdLeft}>{row.sales_tax_ackn_copies_status || '—'}</td>
                       <td className={tdRight}>{row.pallet_count ?? 0}</td>
                       <td className={`${tdRight} font-semibold text-gray-900`}>{formatQty(row.quantity)}</td>
                       <td className={tdRight}>{formatRate(row.unit_rate)}</td>
@@ -231,6 +228,9 @@ const RingsSalesPage = () => {
                       <td className={tdRight}>{formatWeight(row.per_ring_weight)}</td>
                       <td className={tdRight}>{formatWeight(row.packing_weight)}</td>
                       <td className={tdRight}>{formatWeight(row.line_gross_weight || row.gross_weight)}</td>
+                      <td className={tdLeft}>{row.sales_tax_eway_bill_number || '—'}</td>
+                      <td className={tdLeft}>{row.sales_tax_ackn_copies_status || '—'}</td>
+                      <td className={tdLeft}>{row.sales_tax_invoice_remarks || '—'}</td>
                       <td className={tdCenter}>
                         {canExport && row.workflow === 'JOB_WORK' ? (
                           <button

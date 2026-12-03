@@ -17,12 +17,12 @@ const StockListPage = () => {
       <span>{row.batch_number
         ? <Link className="font-semibold text-primary-700 hover:underline" to={`/inventory/lots/${encodeURIComponent(row.batch_number)}`}>{name || row.sku}</Link>
         : name || row.sku}
-        {row.sku && name && row.sku !== name && <span className="block text-gray-500">{row.sku}</span>}</span>
+        {row.sku && name && row.sku !== name && <span className="text-gray-500"> / {row.sku}</span>}</span>
     ) },
     { key: 'challan_number', label: 'Challan Number', widthClass: 'w-28' },
     { key: 'vendor_name', label: 'Supplier' },
     { key: 'warehouse_name', label: 'Warehouse / Location', render: (name, row) => (
-      <span>{name}{row.location_name && <span className="block text-gray-500">{row.location_name}</span>}</span>
+      <span>{name}{row.location_name && <span className="text-gray-500">{name && ' / '}{row.location_name}</span>}</span>
     ) },
     { key: 'quantity_on_hand', label: 'Total Qty', type: 'quantity', widthClass: 'w-28' },
     { key: 'quantity_available', label: 'Available Qty', type: 'quantity', widthClass: 'w-28', className: 'text-emerald-700' },
@@ -77,6 +77,7 @@ const StockListPage = () => {
         { label: 'Stock' }
       ]}
       canCreate={false}
+      singleLine
       metrics={(rows) => [
         ['SKUs on this page', new Set(rows.map((row) => row.sku).filter(Boolean)).size],
         ['Available stock on this page', rows.reduce((sum, row) => sum + Number(row.quantity_available || 0), 0)],

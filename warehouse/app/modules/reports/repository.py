@@ -143,6 +143,56 @@ class ReportingRepository:
             values[key] = Decimal(quantity or 0)
         return totals
 
+    async def get_supplier_stock_export(self, company_id, filters, stock_level="ALL"):
+        from app.modules.inventory.service import InventoryService
+        from app.modules.rings.service import RingsService
+
+        inventory = InventoryService(self.db)
+        rings = RingsService(self.db)
+        rows = []
+        offset = 0
+        while True:
+            page, total = await inventory.list_stock_quants(
+                company_id, vendor_id=filters.vendor_id, has_stock=True,
+                by_challan=True, search=filters.search, offset=offset, limit=2000,
+            )
+            rows.extend(row for row in page if row.vendor_id and (
+                not filters.vendor_name or filters.vendor_name.casefold() in (row.vendor_name or "").casefold()
+            ))
+            offset += len(page)
+            if not page or offset >= total:
+                break
+
+        metadata = {}
+        for warehouse_id in {row.warehouse_id for row in rows}:
+            for lot in await rings.list_picking_stock(company_id, warehouse_id, filters.vendor_id):
+                metadata[(warehouse_id, lot.vendor_id, lot.product_id, lot.heat_number, lot.dc_number)] = lot
+
+        result = []
+        for row in rows:
+            if stock_level == "AVAILABLE_ONLY" and row.quantity_available <= 0:
+                continue
+            if stock_level == "LOW_STOCK" and row.quantity_available > 100:
+                continue
+            key = (row.warehouse_id, row.vendor_id, row.product_id, (row.batch_number or "").strip(), row.challan_number)
+            lot = metadata.get(key)
+            result.append({
+                **row.model_dump(),
+                "product_code": row.sku,
+                "challan_date": lot.dc_date if lot else None,
+                "received_date": lot.received_date if lot else None,
+                "lr_number": lot.lr_number if lot else None,
+                "lr_date": lot.lr_date if lot else None,
+                "transporter_name": lot.transporter_name if lot else None,
+                "rate": lot.unit_rate if lot else None,
+                "total_boxes": lot.total_boxes if lot and lot.total_boxes and row.quantity_on_hand == lot.inward_quantity else None,
+                "box_qty_text": lot.box_qty_text if lot and row.quantity_on_hand == lot.inward_quantity else None,
+                "pallet_count": lot.pallet_count if lot and lot.pallet_count and row.quantity_on_hand == lot.inward_quantity else None,
+                "qty_per_pallet": lot.qty_per_pallet if lot and lot.pallet_count and row.quantity_on_hand == lot.inward_quantity else None,
+                "remarks": lot.remarks if lot else None,
+            })
+        return sorted(result, key=lambda row: (row["vendor_name"] or "", row["sku"] or "", row["challan_number"] or ""))
+
     async def get_vendor_stock_report(
         self,
         company_id: uuid.UUID,

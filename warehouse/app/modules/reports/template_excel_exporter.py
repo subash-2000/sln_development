@@ -323,6 +323,18 @@ def export_exact_type_wise_stock(
         ws[cell].value = label
     ws.column_dimensions["C"].width = 23
     ws.column_dimensions["S"].width = 36
+    extra_columns = (
+        ("WAREHOUSE", "warehouse_name"),
+        ("LOCATION", "location_name"),
+        ("AVAILABLE QTY", "quantity_available"),
+        ("RESERVED QTY", "quantity_reserved"),
+        ("TOTAL PALLETS", "pallet_count"),
+        ("QTY PER PALLET", "qty_per_pallet"),
+    )
+    for column, (label, _) in enumerate(extra_columns, start=21):
+        cell = ws.cell(row=4, column=column, value=label)
+        cell._style = copy(ws["B4"]._style)
+        ws.column_dimensions[cell.column_letter].width = 24
     ws["O3"] = ws["P3"] = datetime.now().date()
 
     # Cache row 5 styles
@@ -351,7 +363,8 @@ def export_exact_type_wise_stock(
         lr_date = _safe_date(_get_val(item, "lr_date"), use_today=False)
         rec_date = _safe_date(_get_val(item, "received_date", "receipt_date"), use_today=False)
         qty = _safe_float(_get_val(item, "quantity_on_hand", "quantity", "qty"), 0.0)
-        rate = _safe_float(_get_val(item, "rate"), 10.03)
+        raw_rate = _get_val(item, "rate")
+        rate = _safe_float(raw_rate) if raw_rate is not None else None
         heat_no = _get_val(item, "heat_number", "batch_number")
         remarks = str(_get_val(item, "remarks") or "-")
 
@@ -362,11 +375,12 @@ def export_exact_type_wise_stock(
         ws.cell(row=curr_row, column=6, value=lr_date)
         ws.cell(row=curr_row, column=7, value=_get_val(item, "transporter_name"))
         ws.cell(row=curr_row, column=8, value=rec_date)                                 # H: REC.DATE
-        ws.cell(row=curr_row, column=9, value=1)                                        # I: Total Boxes
-        ws.cell(row=curr_row, column=10, value=f"1*{int(qty)}")                         # J: Box * Qty
+        ws.cell(row=curr_row, column=9, value=_get_val(item, "total_boxes"))
+        ws.cell(row=curr_row, column=10, value=_get_val(item, "box_qty_text"))
         ws.cell(row=curr_row, column=11, value=qty)                                     # K: QTY (in Nos)
         ws.cell(row=curr_row, column=12, value=rate)                                    # L: RATE
-        ws.cell(row=curr_row, column=13, value=f"=+K{curr_row}*L{curr_row}")            # M: Basic Value
+        if rate is not None:
+            ws.cell(row=curr_row, column=13, value=f"=K{curr_row}*L{curr_row}")
         ws.cell(row=curr_row, column=14, value=heat_no)                                 # N: Heat No
         if challan_date:
             ws.cell(row=curr_row, column=15, value=f"=$O$3-D{curr_row}")
@@ -374,6 +388,8 @@ def export_exact_type_wise_stock(
             ws.cell(row=curr_row, column=16, value=f"=$P$3-H{curr_row}")
         ws.cell(row=curr_row, column=18, value=remarks)                                 # R: Remarks
         ws.cell(row=curr_row, column=19, value=_get_val(item, "vendor_name"))
+        for column, (_, key) in enumerate(extra_columns, start=21):
+            ws.cell(row=curr_row, column=column, value=_get_val(item, key))
 
         for col_idx in range(2, 21):
             cell = ws.cell(row=curr_row, column=col_idx)
@@ -388,6 +404,8 @@ def export_exact_type_wise_stock(
         curr_row += 1
 
     last_data_row = max(curr_row - 1, 5)
+
+    ws.auto_filter.ref = f"B4:Z{last_data_row}"
 
     # Total Row
     tot_row = curr_row + 1

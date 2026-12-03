@@ -2,7 +2,7 @@ import uuid
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import Date, and_, cast, func, or_, select
+from sqlalchemy import Date, and_, case, cast, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -288,16 +288,16 @@ class RingsRepository:
                 *key_cols,
                 func.coalesce(
                     func.sum(
-                        func.case(
-                            (StockLedger.entry_type == "IN", StockLedger.quantity_delta), else_=0
+                        case(
+                            (StockLedger.quantity_delta > 0, StockLedger.quantity_delta), else_=0
                         )
                     ),
                     0,
                 ).label("inward_qty"),
                 func.coalesce(
                     func.sum(
-                        func.case(
-                            (StockLedger.entry_type == "OUT", func.abs(StockLedger.quantity_delta)),
+                        case(
+                            (StockLedger.quantity_delta < 0, -StockLedger.quantity_delta),
                             else_=0,
                         )
                     ),
@@ -343,6 +343,8 @@ class RingsRepository:
             day = day_map.get(key)
             inward = day.inward_qty if day else 0
             outward = day.outward_qty if day else 0
+            if not (op or inward or outward):
+                continue
             rows.append(
                 {
                     "vendor_id": vid,
