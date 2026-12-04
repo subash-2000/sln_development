@@ -75,10 +75,10 @@ const DataTable = ({
   }
 
   return (
-    <div className={twMerge('w-full flex-1 flex flex-col justify-between', className)}>
-      <div className={twMerge('overflow-x-auto rounded-xl border border-gray-200 bg-white min-h-[260px]', isFetching && 'opacity-80')}>
+    <div className={twMerge('wms-data-table w-full flex-1 flex flex-col justify-between', className)}>
+      <div className={twMerge('wms-table-surface overflow-x-auto rounded-xl border border-gray-200 bg-white min-h-[260px]', isFetching && 'opacity-80')}>
         <table className={twMerge('w-full text-xs text-left text-gray-700 tabular-nums', singleLine && 'whitespace-nowrap')}>
-          <thead className="bg-gray-50 text-gray-600 uppercase text-xs font-semibold border-b border-gray-200 sticky top-0 z-10">
+          <thead data-sticky-list-header className="bg-gray-50 text-gray-600 uppercase text-xs font-semibold border-b border-gray-200">
             <tr>
               {selectable && (
                 <th className="px-4 py-3 w-10">
@@ -151,7 +151,7 @@ const DataTable = ({
                 );
               })}
               {actions && (
-                <th scope="col" className="sticky right-0 z-10 w-16 bg-gray-50 px-3 py-2.5 text-right font-semibold shadow-[-4px_0_6px_-5px_#64748b]">Actions</th>
+                <th scope="col" className="wms-table-actions sticky right-0 z-20 w-20 min-w-20 whitespace-nowrap bg-gray-50 px-3 py-2.5 text-right font-semibold shadow-[-4px_0_6px_-5px_#64748b]">Actions</th>
               )}
             </tr>
           </thead>
@@ -226,7 +226,7 @@ const DataTable = ({
                     );
                   })}
                   {actions && (
-                    <td className="sticky right-0 z-[1] bg-white px-3 py-2.5 text-right shadow-[-4px_0_6px_-5px_#64748b] group-hover:bg-primary-50" onClick={(event) => event.stopPropagation()}>
+                    <td className="wms-table-actions sticky right-0 z-[1] w-20 min-w-20 whitespace-nowrap bg-white px-3 py-2.5 text-right shadow-[-4px_0_6px_-5px_#64748b] group-hover:bg-primary-50" onClick={(event) => event.stopPropagation()}>
                       <div className="flex items-center justify-end gap-1">
                         {onRowClick && <button type="button" aria-label="View details"
                           className="rounded-lg p-1.5 text-primary-600 hover:bg-primary-100"
@@ -242,7 +242,7 @@ const DataTable = ({
         </table>
       </div>
       {pagination && data.length > 0 && (
-        <div className="mt-auto pt-4">
+        <div className="wms-table-pagination mt-auto pt-4">
           <Pagination {...pagination} />
         </div>
       )}

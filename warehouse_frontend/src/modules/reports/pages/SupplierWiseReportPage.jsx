@@ -285,7 +285,7 @@ const SupplierWiseReportPage = () => {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-gray-50 border-b border-gray-200 text-xs font-semibold uppercase tracking-wider text-gray-500">
+              <thead data-sticky-list-header className="bg-gray-50 border-b border-gray-200 text-xs font-semibold uppercase tracking-wider text-gray-500">
                 <tr>
                   <th className="py-3 px-4">Supplier / Vendor</th>
                   <th className="py-3 px-4">Product SKU</th>

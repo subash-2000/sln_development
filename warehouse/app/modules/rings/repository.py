@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.core.constants import RingsDocumentStatus, RingsDocumentType
-from app.models.inventory import StockLedger, StockQuant
+from app.models.inventory import StockLedger, StockQuant, StockTransaction
 from app.models.product import Product
 from app.models.rings import RingsDocument, RingsDocumentLine
 from app.models.vendor import Vendor
@@ -88,6 +88,12 @@ class RingsRepository:
                     RingsDocument.supplier_document_number.ilike(term),
                     RingsDocument.sln_challan_number.ilike(term),
                     RingsDocument.po_number.ilike(term),
+                    RingsDocument.stock_transaction_id.in_(
+                        select(StockTransaction.id).where(
+                            StockTransaction.company_id == company_id,
+                            StockTransaction.transaction_number.ilike(term),
+                        )
+                    ),
                 )
             )
         count_stmt = select(func.count(RingsDocument.id)).where(*filters)

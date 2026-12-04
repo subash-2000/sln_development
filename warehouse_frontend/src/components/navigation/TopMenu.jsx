@@ -217,17 +217,29 @@ const TopMenu = () => {
           className="relative flex items-center h-full group"
           onMouseEnter={() => handleMouseEnter(item.label)}
           onMouseLeave={handleMouseLeave}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) handleMouseLeave();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape') {
+              handleMouseLeave();
+              event.currentTarget.querySelector('button')?.focus();
+            }
+          }}
         >
           {item.items ? (
-            <div className={clsx(
-              "flex items-center px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-default",
+            <button type="button" aria-expanded={activeMenu === item.label}
+              onClick={() => handleMouseEnter(item.label)}
+              className={clsx(
+              "flex items-center px-3 py-1.5 rounded-lg text-sm font-medium transition-colors",
+
               isItemActive(item) 
                 ? "text-primary-700 bg-primary-50/50" 
                 : "text-gray-600 group-hover:text-gray-900 group-hover:bg-gray-50"
             )}>
               <span>{item.label}</span>
               <ChevronDown size={14} className={clsx("ml-1.5 transition-transform duration-200", activeMenu === item.label && "rotate-180")} />
-            </div>
+            </button>
           ) : (
             <NavLink
               to={item.path}

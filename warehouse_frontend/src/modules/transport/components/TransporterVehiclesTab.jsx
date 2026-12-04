@@ -144,7 +144,7 @@ const TransporterVehiclesTab = ({ transporter, onVehiclesChanged }) => {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-gray-50/80 text-gray-600 uppercase font-semibold text-[11px] border-b border-gray-200">
+                <thead data-sticky-list-header className="bg-gray-50/80 text-gray-600 uppercase font-semibold text-[11px] border-b border-gray-200">
                   <tr>
                     <th className="px-6 py-3">Vehicle Number</th>
                     <th className="px-4 py-3">Vehicle Type</th>

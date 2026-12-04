@@ -7,7 +7,7 @@ import { twMerge } from 'tailwind-merge';
 const Card = ({ children, className, ...props }) => {
   return (
     <div 
-      className={twMerge('bg-white border border-gray-100 rounded-xl shadow-clay-sm', className)} 
+      className={twMerge('wms-card bg-white border border-gray-100 rounded-xl shadow-clay-sm', className)}
       {...props}
     >
       {children}
@@ -16,7 +16,7 @@ const Card = ({ children, className, ...props }) => {
 };
 
 const CardHeader = ({ children, className, ...props }) => (
-  <div className={twMerge('px-6 py-4 border-b border-gray-100', className)} {...props}>
+  <div className={twMerge('wms-card-header px-6 py-4 border-b border-gray-100', className)} {...props}>
     {children}
   </div>
 );
@@ -28,13 +28,13 @@ const CardTitle = ({ children, className, ...props }) => (
 );
 
 const CardBody = ({ children, className, ...props }) => (
-  <div className={twMerge('p-6', className)} {...props}>
+  <div className={twMerge('wms-card-body p-6', className)} {...props}>
     {children}
   </div>
 );
 
 const CardFooter = ({ children, className, ...props }) => (
-  <div className={twMerge('px-6 py-4 border-t border-gray-100 bg-gray-50 rounded-b-xl', className)} {...props}>
+  <div className={twMerge('wms-card-footer px-6 py-4 border-t border-gray-100 bg-gray-50 rounded-b-xl', className)} {...props}>
     {children}
   </div>
 );

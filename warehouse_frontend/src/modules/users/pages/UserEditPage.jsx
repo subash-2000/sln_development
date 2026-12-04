@@ -1,14 +1,17 @@
 import React, { useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useUser, useUpdateUser } from '../hooks/use-users';
+import DashboardAccess from '../components/DashboardAccess';
+import { useAuthStore } from '../../../store/auth.store';
 import UserForm from '../components/UserForm';
 import Loader from '../../../components/common/Loader';
 
 const UserEditPage = () => {
+  const isSuperuser = useAuthStore((state) => state.user?.is_superuser);
   const { id } = useParams();
   const navigate = useNavigate();
   const [errorMessage, setErrorMessage] = useState(null);
-  const { data: user, isLoading: isFetching } = useUser(id);
+  const { data: user, isLoading: isFetching, refetch } = useUser(id);
   const { mutateAsync: updateUser, isPending: isUpdating } = useUpdateUser();
 
   const handleSubmit = async (data) => {
@@ -55,6 +58,7 @@ const UserEditPage = () => {
         isLoading={isUpdating} 
         isEdit 
       />
+      {isSuperuser && user && !user.is_superuser && <DashboardAccess user={user} onSaved={refetch} />}
     </div>
   );
 };

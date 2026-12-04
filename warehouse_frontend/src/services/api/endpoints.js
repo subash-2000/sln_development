@@ -13,6 +13,7 @@ export const ENDPOINTS = {
     CREATE: '/users',
     UPDATE: (id) => `/users/${id}`,
     STATUS: (id) => `/users/${id}/status`,
+    TENANTS: (id) => `/users/${id}/tenants`,
   },
   ROLES: {
     LIST: '/roles',
@@ -191,6 +192,7 @@ export const ENDPOINTS = {
   },
   DASHBOARD: {
     SUMMARY: '/dashboard/summary',
+    OPERATIONS: '/dashboard/operations',
   },
   MIGRATION: {
     IMPORT: '/migration/import',

@@ -13,11 +13,33 @@ import {
   Lock,
   Mail,
   FileText,
+  Palette,
 } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import Card from '../../components/ui/Card';
 import Button from '../../components/ui/Button';
+import { useAppearance } from '../../store/appearance.store';
 import Input from '../../components/ui/Input';
+
+function AppearanceSettings() {
+  const { theme, setTheme } = useAppearance();
+  return (
+    <Card>
+      <Card.Header><Card.Title>Workspace theme</Card.Title></Card.Header>
+      <Card.Body>
+        <fieldset className="grid gap-3 sm:grid-cols-2">
+          <legend className="mb-3 text-sm text-gray-600">Changes apply immediately and are saved in this browser.</legend>
+          {[['standard', 'Standard', 'Original navigation and dashboard'], ['modern', 'Modern', 'Blue sidebar and operations dashboard']].map(([value, label, description]) => (
+            <label key={value} className="flex cursor-pointer items-start gap-3 rounded-xl border border-gray-200 p-4 has-checked:border-blue-600 has-checked:bg-blue-50">
+              <input type="radio" name="workspace-theme" checked={theme === value} onChange={() => setTheme(value)} className="mt-1 accent-blue-600" />
+              <span><span className="block font-semibold">{label}</span><span className="text-sm text-gray-600">{description}</span></span>
+            </label>
+          ))}
+        </fieldset>
+      </Card.Body>
+    </Card>
+  );
+}
 
 const SETTINGS_STORAGE_KEY = 'wms_system_settings';
 
@@ -138,6 +160,7 @@ const SystemSettingsPage = () => {
   };
 
   const tabs = [
+    { id: 'appearance', label: 'Appearance', icon: Palette },
     { id: 'general', label: 'General', icon: Sliders },
     { id: 'operations', label: 'Warehouse & Operations', icon: Warehouse },
     { id: 'security', label: 'Security & Access', icon: Shield },
@@ -155,7 +178,7 @@ const SystemSettingsPage = () => {
           { label: 'System' },
           { label: 'System Settings' },
         ]}
-        actions={
+        actions={activeTab !== 'appearance' && (
           <div className="flex items-center space-x-3">
             <Button
               type="button"
@@ -175,7 +198,7 @@ const SystemSettingsPage = () => {
               Save Changes
             </Button>
           </div>
-        }
+        )}
       />
 
       {isSaved && (
@@ -220,6 +243,7 @@ const SystemSettingsPage = () => {
         {/* Tab Content Panels */}
         <div className="flex-1">
           <form onSubmit={handleSave}>
+            {activeTab === 'appearance' && <AppearanceSettings />}
             {/* General Tab */}
             {activeTab === 'general' && (
               <Card>

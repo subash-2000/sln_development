@@ -81,7 +81,7 @@ const ListPage = ({
     <QuickFilters options={visibleFilterOptions} value={quickFilterValue} onChange={onQuickFilterChange} />
   ) : null;
   return (
-    <div className="flex-1 flex flex-col space-y-4">
+    <div className="wms-list flex-1 flex flex-col space-y-4">
       <PageHeader
         title={title}
         breadcrumbs={breadcrumbs}
@@ -99,10 +99,10 @@ const ListPage = ({
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="wms-list-metrics grid grid-cols-2 gap-3 lg:grid-cols-4">
         {cards.map(([label, value], index) => {
           const Icon = icons[index];
-          return <Card key={label} className="flex min-w-0 items-center gap-3 border border-gray-200 p-3 shadow-xs">
+          return <Card key={label} className="wms-list-metric flex min-w-0 items-center gap-3 border border-gray-200 p-3 shadow-xs">
             <span className="shrink-0 rounded-lg bg-primary-50 p-2 text-primary-700"><Icon size={17} /></span>
             <div className="min-w-0">
               <div className="text-xs font-medium text-gray-600">{label}</div>
@@ -112,7 +112,7 @@ const ListPage = ({
         })}
       </div>
 
-      <Card className="overflow-visible">
+      <Card className="wms-list-toolbar overflow-visible">
         <Card.Body className="p-3">
           {(typeof customToolbar === 'function' ? customToolbar(pills) : customToolbar) || (
             <ListToolbar

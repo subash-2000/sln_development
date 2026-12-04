@@ -1,6 +1,6 @@
 import uuid
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -158,6 +158,8 @@ async def assign_user_tenant(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     service = UserService(db)
+    if (request.supplier_ids is not None or request.warehouse_ids is not None) and not current_user.is_superuser:
+        raise HTTPException(status_code=403, detail="Only a superuser can change dashboard assignments.")
     updated = await service.assign_tenant(user_id, request)
     return success_response(data=updated.model_dump(), message="Tenant access granted successfully")
 

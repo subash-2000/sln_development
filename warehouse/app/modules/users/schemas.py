@@ -12,6 +12,8 @@ class UserTenantItemResponse(BaseModel):
     branch_code: str | None = None
     branch_name: str | None = None
     access_status: str
+    supplier_ids: list[uuid.UUID] = Field(default_factory=list)
+    warehouse_ids: list[uuid.UUID] | None = None
 
 
 class UserCreateRequest(BaseModel):
@@ -62,6 +64,10 @@ class UserTenantAssignRequest(BaseModel):
         None, description="Optional branch ID to restrict access to a specific branch"
     )
     access_status: str = Field("ACTIVE", description="Access state ('ACTIVE' or 'INACTIVE')")
+
+
+    supplier_ids: list[uuid.UUID] | None = None
+    warehouse_ids: list[uuid.UUID] | None = None
 
 
 class UserTenantRevokeRequest(BaseModel):

@@ -196,7 +196,7 @@ export default function EInvoicePage() {
           </Card.Header>
           <Card.Body className="p-0 overflow-x-auto">
             <table className="min-w-full text-sm text-left text-gray-700">
-              <thead className="bg-gray-50 text-gray-600 uppercase text-xs font-semibold border-b border-gray-200">
+              <thead data-sticky-list-header className="bg-gray-50 text-gray-600 uppercase text-xs font-semibold border-b border-gray-200">
                 <tr>
                   <th className="px-4 py-3">Document</th>
                   <th className="px-4 py-3">Type</th>
@@ -501,7 +501,7 @@ export default function EInvoicePage() {
           </Card.Header>
           <Card.Body className="p-0 overflow-x-auto">
             <table className="min-w-full text-sm text-left text-gray-700">
-              <thead className="bg-gray-50 text-gray-600 uppercase text-xs font-semibold border-b border-gray-200">
+              <thead data-sticky-list-header className="bg-gray-50 text-gray-600 uppercase text-xs font-semibold border-b border-gray-200">
                 <tr>
                   <th className="px-4 py-3">Time</th>
                   <th className="px-4 py-3">Operation</th>

@@ -17,10 +17,10 @@ const PageHeader = ({ title, breadcrumbs, actions, children }) => {
   }, [register, pathname]);
 
   return (
-    <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
+    <div className="wms-page-heading flex flex-col justify-between gap-3 md:flex-row md:items-center">
       <div className="space-y-1">
         {(register || breadcrumbs) && <Breadcrumb items={register ? trailFor(pathname, breadcrumbs || []) : breadcrumbs} />}
-        {title && <h1 className="sr-only">{title}</h1>}
+        {title && <h1 className="wms-page-title sr-only">{title}</h1>}
       </div>
       {actionContent ? <div className="flex flex-wrap items-center gap-2 md:justify-end">{actionContent}</div> : null}
     </div>

@@ -9,7 +9,7 @@ import { useDeleteRingsInward, useRingsDocuments } from '../hooks/use-rings';
 import { usePermission } from '../../../components/navigation/section-access';
 
 const indiaDay = (value) => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(value);
-const dateFilterClass = 'h-9 rounded-lg border border-gray-200 bg-gray-50 px-2 text-xs';
+const dateFilterClass = 'h-9 w-28 min-w-0 rounded-lg border border-gray-200 bg-gray-50 px-2 text-xs';
 
 const RingsInwardPage = () => {
   const canEdit = usePermission('operations.inward.edit');
@@ -47,18 +47,28 @@ const RingsInwardPage = () => {
       createTo="/rings/inward/new"
       createLabel="New Inward"
       canCreate
+      singleLine
+      searchWidthClass="w-full xl:w-48 2xl:w-60"
       searchPlaceholder="Search by transaction number or reference..."
       searchValue={list.searchInput}
       onSearchChange={list.setSearchInput}
       onRefresh={refetch}
-      inlineFilters={<div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Date range">
-        <input type="date" aria-label="From date" className={dateFilterClass} value={list.filters.date_from || ''}
-          max={list.filters.date_to || undefined}
-          onChange={(event) => list.setFilters({ ...list.filters, date_from: event.target.value })} />
-        <input type="date" aria-label="To date" className={dateFilterClass} value={list.filters.date_to || ''}
-          min={list.filters.date_from || undefined}
-          onChange={(event) => list.setFilters({ ...list.filters, date_to: event.target.value })} />
-      </div>}
+      inlineFilters={
+        <div className="flex items-center gap-2" role="group" aria-label="Date range">
+          <label className="flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-gray-700">
+            From
+            <input type="date" className={dateFilterClass} value={list.filters.date_from || ''}
+              max={list.filters.date_to || undefined}
+              onChange={(event) => list.setFilters({ ...list.filters, date_from: event.target.value })} />
+          </label>
+          <label className="flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-gray-700">
+            To
+            <input type="date" className={dateFilterClass} value={list.filters.date_to || ''}
+              min={list.filters.date_from || undefined}
+              onChange={(event) => list.setFilters({ ...list.filters, date_to: event.target.value })} />
+          </label>
+        </div>
+      }
       quickFilters={[
         { value: 'ALL', label: 'All' },
         { value: 'DRAFT', label: 'Draft' },

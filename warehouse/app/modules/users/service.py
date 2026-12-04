@@ -11,6 +11,8 @@ from app.models.branch import Branch
 from app.models.company import Company
 from app.models.rbac import Role
 from app.models.user import User
+from app.models.vendor import Vendor
+from app.models.warehouse import Warehouse
 from app.modules.users.repository import UserRepository
 from app.modules.users.schemas import (
     UserCreateRequest,
@@ -293,8 +295,21 @@ class UserService:
                     error_code="BRANCH_NOT_FOUND",
                 )
 
+        dashboard_links = {}
+        for key, model in (("supplier_ids", Vendor), ("warehouse_ids", Warehouse)):
+            ids = getattr(req, key)
+            if ids is None:
+                continue
+            query = select(model.id).where(model.company_id == req.company_id, model.id.in_(ids))
+            if key == "warehouse_ids" and req.branch_id is not None:
+                query = query.where(Warehouse.branch_id == req.branch_id)
+            allowed = set((await self.db.execute(query)).scalars())
+            if allowed != set(ids):
+                raise NotFoundException("Dashboard assignment contains an invalid supplier or warehouse.")
+            dashboard_links[key] = sorted(str(value) for value in allowed)
         await self.repo.assign_tenant(
-            user.id, req.company_id, req.branch_id, access_status=req.access_status
+            user.id, req.company_id, req.branch_id, access_status=req.access_status,
+            dashboard_links=dashboard_links or None,
         )
 
         await log_audit(
@@ -308,6 +323,7 @@ class UserService:
             new_values={
                 "company_id": str(req.company_id),
                 "branch_id": str(req.branch_id) if req.branch_id else None,
+                **dashboard_links,
             },
         )
         await self.db.commit()
@@ -407,6 +423,8 @@ class UserService:
                         branch_code=ucb.branch.code if ucb.branch else None,
                         branch_name=ucb.branch.name if ucb.branch else None,
                         access_status=ucb.access_status,
+                        supplier_ids=(ucb.assignment_metadata or {}).get("supplier_ids", []),
+                        warehouse_ids=(ucb.assignment_metadata or {}).get("warehouse_ids"),
                     )
                 )
         return UserDetailResponse(

@@ -127,3 +127,139 @@
     color: var(--color-primary-600);
   }
 }
+
+.modern-wms {
+  background: radial-gradient(ellipse at top, rgb(37 99 235 / 4%), transparent 52rem), #f8fafc;
+  font-variant-numeric: tabular-nums;
+}
+.modern-wms :is(h1, h2, h3, strong) {
+  font-family: "Plus Jakarta Sans", "Inter", system-ui, sans-serif;
+}
+.modern-wms .wms-card {
+  border-color: #e2e8f0;
+  box-shadow: 0 1px 2px rgb(15 23 42 / 3%);
+}
+.modern-header-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: .5rem;
+}
+.modern-controls { justify-self: end; }
+
+.modern-dashboard { container: modern-workspace / inline-size; }
+@container modern-workspace (min-width: 26rem) {
+  .modern-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container modern-workspace (min-width: 43rem) {
+  .modern-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container modern-workspace (min-width: 58rem) {
+  .modern-chart-grid { grid-template-columns: minmax(0, 13fr) minmax(0, 7fr); }
+  .modern-detail-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@container modern-workspace (min-width: 57rem) {
+  .modern-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Shared workspace surfaces for the Modern appearance. */
+.modern-wms main .wms-page-heading {
+  padding-block: .25rem .75rem;
+  border-bottom: 1px solid #dce6f4;
+}
+.modern-wms main .wms-page-title {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: .35rem 0 0;
+  overflow: visible;
+  clip: auto;
+  white-space: normal;
+  color: #0f172a;
+  font-size: clamp(1.25rem, 2vw, 1.625rem);
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -.025em;
+}
+.modern-wms main .wms-breadcrumb { font-size: .8125rem; }
+.modern-wms main .wms-list { flex: 0 0 auto; }
+.modern-wms main .wms-list-metrics {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.modern-wms main .wms-list-metric {
+  background: linear-gradient(120deg, #fff, #f3f7ff);
+  border-color: #dbe6f8;
+}
+.modern-wms main .wms-list-toolbar {
+  background: #ffffffd9;
+  border-color: #dbe6f8;
+}
+.modern-wms main form .wms-card,
+.modern-wms main .wms-table-surface {
+  border-color: #dbe6f8;
+  box-shadow: 0 2px 8px #1d4ed80a;
+}
+.modern-wms main .wms-table-surface { min-height: 0; }
+.modern-wms main .wms-table-pagination { margin-top: .5rem; padding-top: 0; }
+.modern-wms main table thead { background-color: #edf3ff; color: #334768; }
+.modern-wms main .wms-data-table tbody > tr:nth-child(even) { background-color: #f8fbff; }
+.modern-wms main .wms-data-table tbody > tr:is(:hover, :focus-within) { background-color: #eef4ff; }
+.modern-wms main .wms-data-table th.wms-table-actions { background-color: #edf3ff; }
+.modern-wms main .wms-data-table td.wms-table-actions { background-color: inherit; }
+.modern-wms main .wms-data-table tbody > tr { background-color: #fff; }
+.modern-wms main .wms-card-header {
+  border-bottom-color: #dce6f4;
+  border-radius: .75rem .75rem 0 0;
+  background: linear-gradient(110deg, #edf4ff, #fbfdff);
+}
+.modern-wms main .wms-card-footer {
+  border-top-color: #dce6f4;
+  background-color: #f3f7fd;
+}
+.modern-wms main form label { color: #334768; }
+.modern-wms main form :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="hidden"]), textarea, select):not([disabled], [readonly], [aria-invalid="true"], .border-red-500),
+.modern-wms main .wms-list-toolbar :is(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select):not([disabled], [aria-invalid="true"]) {
+  border-color: #cddcf2;
+  background-color: #f9fbff;
+}
+.modern-wms main :is(form, .wms-list-toolbar) :is(input, select, textarea):focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+}
+.modern-wms main .wms-button {
+  border-radius: .625rem;
+  font-weight: 600;
+}
+.modern-wms main .wms-detail-grid > div,
+.modern-wms main .wms-detail-field {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: .625rem .75rem;
+  border: 1px solid #e1eaf8;
+  border-radius: .625rem;
+  background: #f8fbff;
+}
+.modern-wms main dl dt { color: #526583; font-size: .8125rem; }
+.modern-wms main dl dd { color: #0f172a; font-weight: 600; }
+
+/* Keep translucency in the header and soft depth on small summary surfaces. */
+.modern-wms .modern-header {
+  background-color: rgb(255 255 255 / 86%);
+  backdrop-filter: blur(8px);
+  box-shadow: 0 1px 3px rgb(30 64 175 / 4%);
+}
+.modern-wms main :is(.wms-list-metric, .modern-kpis > .wms-card) {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 72%), 0 2px 5px rgb(30 64 175 / 5%);
+}
+
+main :has(> table > thead[data-sticky-list-header]) {
+  max-height: max(12rem, calc(100dvh - var(--workspace-navbar-height, 3.5rem) - 2rem));
+  overflow: auto;
+  scroll-padding-block-start: 3rem;
+}
+main [data-sticky-list-header] {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background-color: #f8fafc;
+}

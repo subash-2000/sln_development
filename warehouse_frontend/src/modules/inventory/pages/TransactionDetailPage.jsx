@@ -158,7 +158,7 @@ const TransactionDetailPage = () => {
       />
 
       <Card>
-        <Card.Body className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 text-sm">
+        <Card.Body className="wms-detail-grid grid gap-4 sm:grid-cols-2 lg:grid-cols-3 text-sm">
           <div>
             <p className="text-gray-500">Status</p>
             <StatusBadge status={tx.status} />

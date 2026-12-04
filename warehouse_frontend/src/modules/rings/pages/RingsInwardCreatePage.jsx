@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Plus, Trash2, Pencil, X } from 'lucide-react';
 import { useFieldArray, useForm, useWatch } from 'react-hook-form';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import PageHeader from '../../../components/common/PageHeader';
 import Button from '../../../components/ui/Button';
 import Card from '../../../components/ui/Card';
@@ -433,6 +433,7 @@ const mapParsedLinePacking = (line, usePallet) => {
 
 const RingsInwardCreatePage = () => {
   const navigate = useNavigate();
+  const { state } = useLocation();
   const { id } = useParams();
   const isEditing = !!id;
   const createInward = useCreateRingsInward();
@@ -1031,7 +1032,7 @@ const RingsInwardCreatePage = () => {
       render={({ trigger, feedback }) => (
     <div className="space-y-6">
       <PageHeader
-        title={isEditing ? 'Edit Inward Transaction' : 'New Inward Transaction'}
+        title={isEditing ? 'Edit Inward Transaction' : state?.restockSku ? `Restock ${state.restockSku}` : 'New Inward Transaction'}
         description={
           isEditing
             ? 'Update the receipt and safely recalculate its inventory movement.'

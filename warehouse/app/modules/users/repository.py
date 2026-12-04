@@ -120,6 +120,7 @@ class UserRepository:
         company_id: uuid.UUID,
         branch_id: uuid.UUID | None,
         access_status: str = "ACTIVE",
+        dashboard_links: dict | None = None,
     ) -> None:
         stmt = select(UserCompanyBranch).where(
             UserCompanyBranch.user_id == user_id,
@@ -131,12 +132,15 @@ class UserRepository:
 
         if existing:
             existing.access_status = access_status
+            if dashboard_links is not None:
+                existing.assignment_metadata = {**(existing.assignment_metadata or {}), **dashboard_links}
         else:
             ucb = UserCompanyBranch(
                 user_id=user_id,
                 company_id=company_id,
                 branch_id=branch_id,
                 access_status=access_status,
+                assignment_metadata=dashboard_links,
             )
             self.db.add(ucb)
         await self.db.flush()

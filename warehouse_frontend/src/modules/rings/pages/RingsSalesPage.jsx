@@ -177,7 +177,7 @@ const RingsSalesPage = () => {
           ) : (
             <div className="overflow-x-auto border border-gray-200 rounded-lg shadow-2xs bg-white">
               <table className="w-full text-xs min-w-[2000px] border-collapse">
-                <thead className="sticky top-0 z-10 bg-gray-100 shadow-2xs">
+                <thead data-sticky-list-header className="bg-gray-100 shadow-2xs">
                   <tr>
                     <th className={`${thLeft} min-w-[150px]`}>TYPES</th>
                     <th className={`${thLeft} min-w-[180px]`}>Supplier Challan / Invoice Number</th>

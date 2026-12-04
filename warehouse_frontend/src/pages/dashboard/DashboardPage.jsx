@@ -1,6 +1,8 @@
 import React, { useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import OperationsOverview from './OperationsOverview';
+import { useAppearance } from '../../store/appearance.store';
 import Card from '../../components/ui/Card';
 import {
   Users,
@@ -97,7 +99,7 @@ const HorizontalShareBar = ({ label, value, sharePct, colorClass, sublabel }) =>
   </div>
 );
 
-const DashboardPage = ({ title = 'Dashboard' }) => {
+const ClassicDashboard = ({ title = 'Dashboard' }) => {
   const user = useAuthStore((s) => s.user);
   const displayName = user?.full_name || user?.username || 'User';
 
@@ -583,4 +585,9 @@ const DashboardPage = ({ title = 'Dashboard' }) => {
   );
 };
 
-export default DashboardPage;
+export default function DashboardPage(props) {
+  const modern = useAppearance((state) => state.theme === 'modern');
+  const isSuperuser = useAuthStore((state) => state.user?.is_superuser);
+  const company = useAuthStore((state) => state.companyContext);
+  return modern || !isSuperuser ? <OperationsOverview key={company} /> : <ClassicDashboard {...props} />;
+}
