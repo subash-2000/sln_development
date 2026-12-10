@@ -83,6 +83,8 @@ def _write_block(ws, row: int, buyer_name: str, docs: list[RingsDocument], date_
                 if isinstance(clean_val, str):
                     clean_val = " ".join(clean_val.replace("\r", " ").replace("\n", " ").split())
                 cell = ws.cell(row, col, clean_val if clean_val != "" else None)
+                if headers[col - 1] == "Supplier Tax Invoice" and clean_val:
+                    cell.data_type = "s"
                 cell.border = THIN
                 cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=False)
                 cell.font = BODY_FONT
@@ -133,6 +135,7 @@ def generate_pick_register_xlsx(documents: list[RingsDocument]) -> bytes:
         "TYPES": 15.0,
         "Challan NO": 16.0,
         "Invoice Number": 18.0,
+        "Supplier Tax Invoice": 24.0,
         "DATE": 14.0,
         "TRANSPORTER": 20.0,
         "REC.DATE": 14.0,

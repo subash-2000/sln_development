@@ -14,6 +14,9 @@ from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, List, Optional
+from zoneinfo import ZoneInfo
+
+from openpyxl.utils import get_column_letter
 import openpyxl
 from openpyxl.styles import Font, Alignment, Border, Side
 
@@ -80,6 +83,11 @@ def _get_val(item: Any, *keys: str, default: Any = None) -> Any:
             if v is not None:
                 return v
     return default
+
+
+def _export_remark(value: Any) -> str | None:
+    remark = str(value or "").strip()
+    return None if remark in {"", "-", "–", "—"} else remark
 
 
 def _safe_date(val: Any, *, use_today: bool = True) -> date | None:
@@ -220,7 +228,7 @@ def export_exact_inward_receipt(
         net_weight = _safe_float(_get_val(item, "net_weight"), 0.0)
         packing_weight = _safe_float(_get_val(item, "packing_weight"), 0.0)
         gross_weight = _safe_float(_get_val(item, "gross_weight"), 0.0)
-        remark = str(_get_val(item, "remark") or "")
+        remark = _export_remark(_get_val(item, "remark"))
 
         ws.cell(row=curr_row, column=2, value=sku)                                     # B: TYPES
         ws.cell(row=curr_row, column=3, value=challan_no)
@@ -315,7 +323,8 @@ def export_exact_type_wise_stock(
     if sheet_name and sheet_name != "Type Wise Stock":
         ws.title = sheet_name
 
-    today_str = datetime.now().strftime("%d-%m-%Y")
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    today_str = today.strftime("%d-%m-%Y")
     vendor_title = vendor_name.upper() if vendor_name else "ALL SUPPLIERS"
     ws["B2"].value = f"{vendor_title} Stock as on {today_str}"
     for cell, label in {"C4": "CHALLAN NUMBER", "D4": "CHALLAN DATE", "F4": "LR DATE", "H4": "RECEIVED DATE", "S4": "SUPPLIER"}.items():
@@ -328,14 +337,12 @@ def export_exact_type_wise_stock(
         ("LOCATION", "location_name"),
         ("AVAILABLE QTY", "quantity_available"),
         ("RESERVED QTY", "quantity_reserved"),
-        ("TOTAL PALLETS", "pallet_count"),
-        ("QTY PER PALLET", "qty_per_pallet"),
     )
     for column, (label, _) in enumerate(extra_columns, start=21):
         cell = ws.cell(row=4, column=column, value=label)
         cell._style = copy(ws["B4"]._style)
         ws.column_dimensions[cell.column_letter].width = 24
-    ws["O3"] = ws["P3"] = datetime.now().date()
+
 
     # Cache row 5 styles
     template_styles = {}
@@ -355,6 +362,31 @@ def export_exact_type_wise_stock(
 
     ws.delete_rows(5, ws.max_row - 4)
 
+    # Make room for pallet details and skip the template's spacer columns.
+    for source in (19, 18, *range(16, 10, -1)):
+        target = source + (1 if source >= 18 else 2)
+        old_header = ws.cell(4, source)
+        new_header = ws.cell(4, target)
+        new_header.value = old_header.value
+        new_header._style = copy(old_header._style)
+        ws.column_dimensions[get_column_letter(target)].width = ws.column_dimensions[get_column_letter(source)].width
+        template_styles[target] = template_styles[source]
+    ws.column_dimensions["S"].max = 19
+    ws.column_dimensions["S"].width = 36
+    ws.column_dimensions["T"].width = 36
+    for col, title, width in (
+        (9, "TOTAL BOXES", 16), (10, "BOX * QTY", 18),
+        (11, "TOTAL PALLETS", 18), (12, "QTY PER PALLET", 20),
+        (17, "CHALLAN AGEING (DAYS)", 26), (18, "RECEIVED AGEING (DAYS)", 26),
+    ):
+        cell = ws.cell(4, col, title)
+        cell._style = copy(ws["B4"]._style)
+        ws.column_dimensions[cell.column_letter].width = width
+        ws.column_dimensions[cell.column_letter].hidden = False
+    template_styles[11] = template_styles[9]
+    template_styles[12] = template_styles[10]
+    ws["O3"] = ws["P3"] = None
+
     curr_row = 5
     for item in items:
         sku = str(_get_val(item, "product_code", "sku", "product_name") or "-")
@@ -366,7 +398,7 @@ def export_exact_type_wise_stock(
         raw_rate = _get_val(item, "rate")
         rate = _safe_float(raw_rate) if raw_rate is not None else None
         heat_no = _get_val(item, "heat_number", "batch_number")
-        remarks = str(_get_val(item, "remarks") or "-")
+        remarks = _export_remark(_get_val(item, "remarks"))
 
         ws.cell(row=curr_row, column=2, value=sku)                                      # B: TYPES
         ws.cell(row=curr_row, column=3, value=dc_no)                                    # C: DC NO
@@ -377,17 +409,19 @@ def export_exact_type_wise_stock(
         ws.cell(row=curr_row, column=8, value=rec_date)                                 # H: REC.DATE
         ws.cell(row=curr_row, column=9, value=_get_val(item, "total_boxes"))
         ws.cell(row=curr_row, column=10, value=_get_val(item, "box_qty_text"))
-        ws.cell(row=curr_row, column=11, value=qty)                                     # K: QTY (in Nos)
-        ws.cell(row=curr_row, column=12, value=rate)                                    # L: RATE
+        ws.cell(row=curr_row, column=11, value=_get_val(item, "pallet_count"))
+        ws.cell(row=curr_row, column=12, value=_get_val(item, "qty_per_pallet"))
+        ws.cell(row=curr_row, column=13, value=qty)
+        ws.cell(row=curr_row, column=14, value=rate)
         if rate is not None:
-            ws.cell(row=curr_row, column=13, value=f"=K{curr_row}*L{curr_row}")
-        ws.cell(row=curr_row, column=14, value=heat_no)                                 # N: Heat No
+            ws.cell(row=curr_row, column=15, value=f"=M{curr_row}*N{curr_row}")
+        ws.cell(row=curr_row, column=16, value=heat_no)
         if challan_date:
-            ws.cell(row=curr_row, column=15, value=f"=$O$3-D{curr_row}")
+            ws.cell(row=curr_row, column=17, value=(today - challan_date).days)
         if rec_date:
-            ws.cell(row=curr_row, column=16, value=f"=$P$3-H{curr_row}")
-        ws.cell(row=curr_row, column=18, value=remarks)                                 # R: Remarks
-        ws.cell(row=curr_row, column=19, value=_get_val(item, "vendor_name"))
+            ws.cell(row=curr_row, column=18, value=(today - rec_date).days)
+        ws.cell(row=curr_row, column=19, value=remarks)
+        ws.cell(row=curr_row, column=20, value=_get_val(item, "vendor_name"))
         for column, (_, key) in enumerate(extra_columns, start=21):
             ws.cell(row=curr_row, column=column, value=_get_val(item, key))
 
@@ -401,11 +435,13 @@ def export_exact_type_wise_stock(
                 cell.number_format = copy(st["number_format"])
                 cell.alignment = copy(st["alignment"])
 
+        for column in (11, 12, 17, 18):
+            ws.cell(curr_row, column).number_format = "0.###" if column == 12 else "0"
         curr_row += 1
 
     last_data_row = max(curr_row - 1, 5)
 
-    ws.auto_filter.ref = f"B4:Z{last_data_row}"
+    ws.auto_filter.ref = f"B4:X{last_data_row}"
 
     # Total Row
     tot_row = curr_row + 1
@@ -418,8 +454,9 @@ def export_exact_type_wise_stock(
     ws.cell(row=tot_row, column=9, value=f"=SUM(I5:I{last_data_row})")
     ws.cell(row=tot_row, column=11, value=f"=SUM(K5:K{last_data_row})")
     ws.cell(row=tot_row, column=13, value=f"=SUM(M5:M{last_data_row})")
+    ws.cell(row=tot_row, column=15, value=f"=SUM(O5:O{last_data_row})")
 
-    for col_idx in range(2, 21):
+    for col_idx in range(2, 25):
         cell = ws.cell(row=tot_row, column=col_idx)
         cell.font = Font(name="Bookman Old Style", size=10, bold=True)
         cell.border = thin_border

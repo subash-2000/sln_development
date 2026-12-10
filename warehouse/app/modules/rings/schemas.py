@@ -80,6 +80,7 @@ class RingsInwardCreate(BaseModel):
 
 
 class RingsPickCreate(BaseModel):
+    supplier_tax_invoice_number: str | None = Field(None, max_length=100)
     warehouse_id: uuid.UUID
     vendor_id: uuid.UUID | None = None
     workflow: str | None = None
@@ -165,6 +166,7 @@ class RingsLineResponse(BaseModel):
 
 
 class RingsDocumentResponse(BaseModel):
+    supplier_tax_invoice_number: str | None = None
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
@@ -284,16 +286,17 @@ class RingsSalesRow(BaseModel):
     pallet_count: int = 0
     box_count: int = 0
     quantity: Decimal
-    unit_rate: Decimal
-    basic_value: Decimal
-    igst_amount: Decimal = Decimal("0")
-    invoice_value: Decimal = Decimal("0")
+    unit_rate: Decimal | None = None
+    basic_value: Decimal | None = None
+    igst_amount: Decimal | None = None
+    invoice_value: Decimal | None = None
     packing_weight: Decimal
     per_ring_weight: Decimal | None = None
     line_gross_weight: Decimal | None = None
     gross_weight: Decimal
     dispatch_date: date | None = None
     sales_tax_invoice_number: str | None = None
+    sales_tax_tracking_id: uuid.UUID | None = None
     sales_tax_invoice_date: date | None = None
     sales_tax_invoice_amount: Decimal | None = None
     sales_tax_tracking_status: str = "PENDING"

@@ -105,6 +105,7 @@ const RingsPickCreatePage = () => {
       workflow: 'JOB_WORK',
       customer_id: '',
       po_number: '',
+      supplier_tax_invoice_number: '',
       transporter_name: '',
       vehicle_number: '',
       lines: [emptyLine()],
@@ -156,6 +157,7 @@ const RingsPickCreatePage = () => {
       workflow: existingPick.workflow || 'JOB_WORK',
       customer_id: existingPick.customer_id || '',
       po_number: existingPick.po_number || '',
+      supplier_tax_invoice_number: existingPick.supplier_tax_invoice_number || '',
       transporter_name: existingPick.transporter_name || '',
       vehicle_number: existingPick.vehicle_number || '',
       lines: mappedLines.length ? mappedLines : [emptyLine()],
@@ -497,6 +499,7 @@ const RingsPickCreatePage = () => {
         workflow: workflow && workflow !== 'STANDARD' ? workflow : 'JOB_WORK',
         customer_id: form.customer_id || null,
         po_number: form.po_number || null,
+        supplier_tax_invoice_number: form.supplier_tax_invoice_number.trim() || null,
         transporter_name: String(form.transporter_name || '').trim() || null,
         vehicle_number: String(form.vehicle_number || '').trim() || null,
         supplier_document_number: first.invoice_number || first.heat_number || 'PICK',
@@ -630,6 +633,15 @@ const RingsPickCreatePage = () => {
                 placeholder="PO number"
                 className="h-9 text-sm"
                 onChange={(e) => setValue('po_number', e.target.value, { shouldDirty: true })}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Input
+                label="Supplier Tax Invoice"
+                placeholder="Enter invoice number"
+                className="h-9 text-sm"
+                maxLength={100}
+                {...register('supplier_tax_invoice_number')}
               />
             </div>
             <div className="space-y-1.5">

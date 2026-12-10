@@ -72,7 +72,7 @@ const salesColumns = [
   ["QTY","quantity","0.###"],
   ["Rate (₹)","unit_rate","0.0000"],
   ["Basic Value (₹)","basic_value","0.00"],
-  ["IGST (₹)","igst","0.00"],
+  ["Tax (₹)","igst_amount","0.00"],
   ["Inv Value (₹)","invoice_value","0.00"],
   ["Dispatch Date","dispatch_date"],
   ["PO NO","po_number"],
@@ -92,11 +92,11 @@ export async function exportRingsSalesToExcel(rows, totals) {
     ...(numFmt ? { style: { numFmt } } : {}),
   }));
   for (const row of rows) {
-    const values = { ...row, igst: 0, invoice_value: row.invoice_value || row.basic_value,
+    const values = { ...row,
       gross_weight: row.line_gross_weight || row.gross_weight };
     sheet.addRow(salesColumns.map(([, key, numFmt]) => {
       const value = values[key];
-      if (numFmt && key !== 'sales_tax_invoice_amount') return Number(value || 0);
+      if (key === 'sales_tax_invoice_remarks' && ['', '-', '–', '—'].includes(String(value ?? '').trim())) return null;
       if (value == null || value === '') return null;
       return numFmt ? Number(value) : String(value);
     }));
@@ -106,11 +106,35 @@ export async function exportRingsSalesToExcel(rows, totals) {
   sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A5F' } };
   const total = sheet.addRow({
     product_sku: `Total (${rows.length})`, pallet_count: totals.pallets, quantity: totals.qty,
-    basic_value: totals.basicValue, igst: 0, invoice_value: totals.invValue, gross_weight: totals.grossWeight,
+    basic_value: totals.basicValue, igst_amount: totals.taxAmount, invoice_value: totals.invValue, gross_weight: totals.grossWeight,
   });
   total.font = { bold: true };
   const date = new Date().toISOString().slice(0, 10);
   await saveExcelJSWorkbook(workbook, `Sales_Report_${date}.xlsx`);
+}
+
+export async function exportSupplierTaxInvoicesToExcel(columns, rows) {
+  const workbook = new ExcelJS.Workbook();
+  const sheet = workbook.addWorksheet('Supplier Tax Invoices', { views: [{ state: 'frozen', ySplit: 1 }] });
+  const numberFormats = {
+    invoice_amount: '#,##0.00', tax_amount: '#,##0.00',
+    packing_weight: '#,##0.000', gross_weight: '#,##0.000',
+  };
+  sheet.columns = columns.map(({ key, label }) => ({
+    key, header: label, width: Math.max(20, label.length + 3),
+    ...(numberFormats[key] ? { style: { numFmt: numberFormats[key] } } : {}),
+  }));
+  for (const row of rows) {
+    sheet.addRow(columns.map(({ key }) => {
+      const value = String(row[key] ?? '').trim();
+      if (!value || (key === 'remarks' && ['-', '–', '—'].includes(value))) return null;
+      return numberFormats[key] ? Number(value) : value;
+    }));
+  }
+  sheet.getRow(1).font = { bold: true, color: { argb: 'FFFFFFFF' } };
+  sheet.getRow(1).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF1E3A5F' } };
+  sheet.autoFilter = { from: { row: 1, column: 1 }, to: { row: rows.length + 1, column: columns.length } };
+  await saveExcelJSWorkbook(workbook, `Supplier_Tax_Invoices_${new Date().toISOString().slice(0, 10)}.xlsx`);
 }
 
 const formatDate = (val) => {
@@ -254,7 +278,8 @@ export const exportInwardReportToExcel = async (items = [], filters = {}) => {
       row.getCell(18).value = Number(item.net_weight) || 0;
       row.getCell(19).value = Number(item.packing_weight) || 0;
       row.getCell(20).value = Number(item.gross_weight) || 0;
-      row.getCell(21).value = item.remark || '';
+      const remark = String(item.remark ?? '').trim();
+      row.getCell(21).value = ['', '-', '–', '—'].includes(remark) ? null : remark;
       for (let c = 2; c <= 21; c++) {
         const cell = row.getCell(c);
         cell.font = { name: 'Bookman Old Style', size: 10, bold: c === 2 };

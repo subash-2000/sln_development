@@ -159,6 +159,7 @@ class RingsService:
             sln_challan_number=doc.sln_challan_number,
             sln_challan_date=doc.sln_challan_date,
             supplier_customer_invoice_number=doc.supplier_customer_invoice_number,
+            supplier_tax_invoice_number=doc.supplier_tax_invoice_number,
             supplier_customer_invoice_date=doc.supplier_customer_invoice_date,
             supplier_invoice_value=doc.supplier_invoice_value,
             generates_sln_tax_invoice=False,
@@ -541,6 +542,7 @@ class RingsService:
             parent_document_id=payload.parent_document_id,
             document_number=doc_no,
             document_type=RingsDocumentType.PICK.value,
+            supplier_tax_invoice_number=(payload.supplier_tax_invoice_number or "").strip() or None,
             workflow=workflow,
             status=RingsDocumentStatus.DRAFT.value,
             supplier_document_number=invoice_no,
@@ -925,6 +927,8 @@ class RingsService:
         pick.transporter_name = payload.transporter_name or first.transporter_name
         pick.vehicle_number = payload.vehicle_number
         pick.po_number = payload.po_number
+        if "supplier_tax_invoice_number" in payload.model_fields_set:
+            pick.supplier_tax_invoice_number = (payload.supplier_tax_invoice_number or "").strip() or None
         pick.packing_weight = packing
         pick.gross_weight = (ring_mass + packing).quantize(Decimal("0.001"))
         pick.remarks = payload.remarks
@@ -1250,6 +1254,7 @@ class RingsService:
             sln_challan_number=sln_challan,
             sln_challan_date=sln_challan_date,
             supplier_customer_invoice_number=supplier_inv if pick.workflow == InvoiceWorkflow.DIRECT_INVOICE.value else payload.supplier_customer_invoice_number,
+            supplier_tax_invoice_number=pick.supplier_tax_invoice_number,
             supplier_customer_invoice_date=payload.supplier_customer_invoice_date,
             supplier_invoice_value=payload.supplier_invoice_value,
             remarks=payload.remarks or pick.remarks,
@@ -1416,7 +1421,7 @@ class RingsService:
                     received_date=line.received_date or doc.received_date,
                     transporter_name=line.transporter_name or doc.transporter_name,
                     lr_number=line.lr_number or doc.lr_number, lr_date=line.lr_date or doc.lr_date,
-                    remarks=line.remarks or doc.remarks,
+                    remarks=line.remarks,
                     unit_rate=line.unit_rate, per_ring_weight=line.per_ring_weight,
                     qty_per_pallet=line.qty_per_pallet,
                 )
@@ -1475,12 +1480,16 @@ class RingsService:
         for doc in rows:
             if customer_id and doc.customer_id != customer_id:
                 continue
-            for line in doc.lines or []:
-                tracking = tracking_by_challan.get(doc.id)
+            tracking = tracking_by_challan.get(doc.id)
+            prices = (tracking.product_prices or {}) if tracking else {}
+            reported_products = set()
+            for index, line in enumerate(doc.lines or []):
+                price = prices.get(str(line.product_id))
+                first_product_row = line.product_id not in reported_products
+                reported_products.add(line.product_id)
                 line_gross = (
                     (line.quantity or 0) * (line.per_ring_weight or 0) + (doc.packing_weight or 0)
                 ).quantize(Decimal("0.001"))
-                basic = line.basic_value or Decimal("0")
                 result.append(
                     RingsSalesRow(
                         id=doc.id,
@@ -1502,20 +1511,21 @@ class RingsService:
                         pallet_count=line.pallet_count or 0,
                         box_count=line.box_count or 0,
                         quantity=line.quantity,
-                        unit_rate=line.unit_rate,
-                        basic_value=basic,
-                        igst_amount=Decimal("0"),
-                        invoice_value=basic,
+                        unit_rate=Decimal(price["unit_rate"]) if price else None,
+                        basic_value=Decimal(price["basic_value"]) if price and first_product_row else None,
+                        igst_amount=tracking.tax_amount if tracking and index == 0 else None,
+                        invoice_value=tracking.invoice_amount if tracking and index == 0 else None,
                         packing_weight=doc.packing_weight,
                         per_ring_weight=line.per_ring_weight,
                         line_gross_weight=line_gross,
                         gross_weight=doc.gross_weight,
                         dispatch_date=doc.sln_challan_date or doc.created_at.date(),
-                        sales_tax_invoice_number=tracking.invoice_number if tracking else None,
+                        sales_tax_invoice_number=tracking.invoice_number if tracking else doc.supplier_tax_invoice_number,
+                        sales_tax_tracking_id=tracking.id if tracking else None,
                         sales_tax_invoice_date=tracking.invoice_date if tracking else None,
                         sales_tax_invoice_amount=tracking.invoice_amount if tracking else None,
                         sales_tax_tracking_status="RECEIVED" if tracking else "PENDING",
-                        sales_tax_invoice_remarks=tracking.remarks if tracking else None,
+                        sales_tax_invoice_remarks=tracking.remarks if tracking else doc.pending_invoice_remark,
                         sales_tax_packing_weight=tracking.packing_weight if tracking else None,
                         sales_tax_gross_weight=tracking.gross_weight if tracking else None,
                         sales_tax_eway_bill_number=tracking.eway_bill_number if tracking else None,
@@ -1619,6 +1629,21 @@ class RingsService:
         safe = (doc.document_number or "pick").replace("/", "-")
         return xlsx, f"rings-pick-slip-{safe}.xlsx"
 
+    async def _challan_invoice_remarks(self, documents, company_id):
+        from app.models.sales_tax_tracking import SalesTaxInvoiceTracking
+
+        doc_ids = [doc.id for doc in documents]
+        tracking = await self.db.execute(select(
+            SalesTaxInvoiceTracking.delivery_challan_id,
+            SalesTaxInvoiceTracking.remarks,
+        ).where(
+            SalesTaxInvoiceTracking.company_id == company_id,
+            SalesTaxInvoiceTracking.delivery_challan_id.in_(doc_ids),
+            SalesTaxInvoiceTracking.is_active.is_(True),
+        ))
+        by_challan = {row.delivery_challan_id: row.remarks for row in tracking}
+        return {doc.id: by_challan.get(doc.id, doc.pending_invoice_remark) for doc in documents}
+
     async def build_challan_excel(
         self, doc_id: uuid.UUID, company_id: uuid.UUID
     ) -> tuple[bytes, str]:
@@ -1640,7 +1665,9 @@ class RingsService:
         if doc.document_type == RingsDocumentType.PICK.value and doc.status != RingsDocumentStatus.POSTED.value:
             raise ValidationException("Dispatch the pick slip first to generate the SLN delivery challan")
         company = await self._load_company(company_id)
-        xlsx = generate_sln_challan_xlsx(doc, company, await self._supplier_challan_references([doc], company_id))
+        references = await self._supplier_challan_references([doc], company_id)
+        remarks = await self._challan_invoice_remarks([doc], company_id)
+        xlsx = generate_sln_challan_xlsx(doc, company, references, remarks)
         number = (doc.sln_challan_number or doc.document_number).replace("/", "-")
         return xlsx, f"sln-to-supplier-challan-{number}.xlsx"
 
@@ -1666,7 +1693,8 @@ class RingsService:
             raise ValidationException("No Job Work SLN delivery challans found")
         company = await self._load_company(company_id)
         references = await self._supplier_challan_references(docs, company_id)
-        return generate_sln_challan_register_xlsx(docs, company, references), "sln-to-supplier-challans.xlsx"
+        remarks = await self._challan_invoice_remarks(docs, company_id)
+        return generate_sln_challan_register_xlsx(docs, company, references, remarks), "sln-to-supplier-challans.xlsx"
 
     async def build_pick_register_excel(
         self, company_id: uuid.UUID, vendor_id=None

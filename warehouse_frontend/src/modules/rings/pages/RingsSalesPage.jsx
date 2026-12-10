@@ -2,6 +2,8 @@ import React, { useMemo, useState } from 'react';
 import PageHeader from '../../../components/common/PageHeader';
 import Button from '../../../components/ui/Button';
 import Card from '../../../components/ui/Card';
+import { useInlineInvoice } from '../../billing/hooks/use-inline-invoice';
+import { InvoiceCell, InvoiceEditActions, InvoiceRemarkDialog } from '../../billing/components/InlineInvoice';
 import { useVendors } from '../../vendors/hooks/use-vendors';
 import { ringsApi } from '../api/rings.api';
 import { useRingsSales } from '../hooks/use-rings';
@@ -50,6 +52,16 @@ const formatWeight = (val) => {
 import { usePermission } from '../../../components/navigation/section-access';
 
 const RingsSalesPage = () => {
+  const canEditInvoice = usePermission('invoice.create');
+  const invoiceEditor = useInlineInvoice();
+  const remarkEditor = useInlineInvoice({ remarkOnly: true });
+  const editInvoice = (row, rowKey) => invoiceEditor.start(row.sales_tax_tracking_id, row.id, {
+    invoice_number: row.sales_tax_invoice_number,
+    invoice_date: row.sales_tax_invoice_date,
+    invoice_amount: row.sales_tax_invoice_amount,
+    eway_bill_number: row.sales_tax_eway_bill_number,
+    ackn_copies_status: row.sales_tax_ackn_copies_status,
+  }, rowKey);
   const canExport = usePermission('operations.export');
   const [vendorId, setVendorId] = useState('');
   const [customerId, setCustomerId] = useState('');
@@ -98,11 +110,12 @@ const RingsSalesPage = () => {
         acc.pallets += Number(r.pallet_count || 0);
         acc.qty += Number(r.quantity || 0);
         acc.basicValue += Number(r.basic_value || 0);
-        acc.invValue += Number(r.invoice_value || r.basic_value || 0);
+        acc.invValue += Number(r.invoice_value ?? 0);
+        acc.taxAmount += Number(r.igst_amount ?? 0);
         acc.grossWeight += Number(r.line_gross_weight || r.gross_weight || 0);
         return acc;
       },
-      { pallets: 0, qty: 0, basicValue: 0, invValue: 0, grossWeight: 0 }
+      { pallets: 0, qty: 0, basicValue: 0, invValue: 0, taxAmount: 0, grossWeight: 0 }
     );
   }, [rows]);
 
@@ -127,7 +140,7 @@ const RingsSalesPage = () => {
             >
               Download SLN challans Excel
             </Button>
-            <Button type="button" disabled={isLoading || rows.length === 0} onClick={async () => {
+            <Button type="button" disabled={isLoading || rows.length === 0 || !!invoiceEditor.draft || !!remarkEditor.draft} onClick={async () => {
               try {
                 const { exportRingsSalesToExcel } = await import('../../reports/utils/excel-export');
                 await exportRingsSalesToExcel(rows, totals);
@@ -141,6 +154,11 @@ const RingsSalesPage = () => {
         )}
       />
       <Card>
+        {invoiceEditor.save.error && (
+          <p role="alert" className="p-3 text-sm text-red-600">
+            {invoiceEditor.save.error.response?.data?.message || invoiceEditor.save.error.message}
+          </p>
+        )}
         <Card.Body className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-4 pb-2 border-b border-gray-100">
             <div className="flex flex-wrap items-center gap-3">
@@ -192,7 +210,7 @@ const RingsSalesPage = () => {
                     <th className={`${thRight} min-w-[110px]`}>QTY</th>
                     <th className={`${thRight} min-w-[90px]`}>Rate (₹)</th>
                     <th className={`${thRight} min-w-[120px]`}>Basic Value (₹)</th>
-                    <th className={`${thRight} min-w-[90px]`}>IGST (₹)</th>
+                    <th className={`${thRight} min-w-[90px]`}>Tax (₹)</th>
                     <th className={`${thRight} min-w-[120px]`}>Inv Value (₹)</th>
                     <th className={`${thLeft} min-w-[110px]`}>Dispatch Date</th>
                     <th className={`${thLeft} min-w-[120px]`}>PO NO</th>
@@ -213,25 +231,41 @@ const RingsSalesPage = () => {
                       <td className={tdLeft}>{row.challan_date || '—'}</td>
                       <td className={tdLeft}>{row.transporter_name || '—'}</td>
                       <td className={`${tdLeft} font-medium text-gray-900`}>{row.customer_name || '—'}</td>
-                      <td className={`${tdLeft} font-mono`}>{row.sales_tax_invoice_number || '—'}</td>
-                      <td className={tdLeft}>{row.sales_tax_invoice_date || '—'}</td>
-                      <td className={tdRight}>{row.sales_tax_invoice_amount ? formatCurrency(row.sales_tax_invoice_amount) : '—'}</td>
+                      <td className={`${tdLeft} font-mono`}><InvoiceCell editor={invoiceEditor} rowKey={`${row.id}-${idx}`} name="invoice_number" label="Tax Invoice Number" type="text">{row.sales_tax_invoice_number || '—'}</InvoiceCell></td>
+                      <td className={tdLeft}><InvoiceCell editor={invoiceEditor} rowKey={`${row.id}-${idx}`} name="invoice_date" label="Tax Invoice Date" type="date">{row.sales_tax_invoice_date || '—'}</InvoiceCell></td>
+                      <td className={tdRight}><InvoiceCell editor={invoiceEditor} rowKey={`${row.id}-${idx}`} name="invoice_amount" label="Tax Invoice Amount" type="number">{row.sales_tax_invoice_amount ? formatCurrency(row.sales_tax_invoice_amount) : '—'}</InvoiceCell></td>
                       <td className={tdCenter}>{row.sales_tax_tracking_status}</td>
                       <td className={tdRight}>{row.pallet_count ?? 0}</td>
                       <td className={`${tdRight} font-semibold text-gray-900`}>{formatQty(row.quantity)}</td>
                       <td className={tdRight}>{formatRate(row.unit_rate)}</td>
                       <td className={tdRight}>{formatCurrency(row.basic_value)}</td>
-                      <td className={tdRight}>0.00</td>
-                      <td className={`${tdRight} font-semibold text-gray-900`}>{formatCurrency(row.invoice_value || row.basic_value)}</td>
+                      <td className={tdRight}>{formatCurrency(row.igst_amount)}</td>
+                      <td className={`${tdRight} font-semibold text-gray-900`}>{formatCurrency(row.invoice_value)}</td>
                       <td className={tdLeft}>{row.dispatch_date || '—'}</td>
                       <td className={`${tdLeft} font-mono`}>{row.po_number || '—'}</td>
                       <td className={tdRight}>{formatWeight(row.per_ring_weight)}</td>
                       <td className={tdRight}>{formatWeight(row.packing_weight)}</td>
                       <td className={tdRight}>{formatWeight(row.line_gross_weight || row.gross_weight)}</td>
-                      <td className={tdLeft}>{row.sales_tax_eway_bill_number || '—'}</td>
-                      <td className={tdLeft}>{row.sales_tax_ackn_copies_status || '—'}</td>
-                      <td className={tdLeft}>{row.sales_tax_invoice_remarks || '—'}</td>
+                      <td className={tdLeft}><InvoiceCell editor={invoiceEditor} rowKey={`${row.id}-${idx}`} name="eway_bill_number" label="E-Way Bill Number" type="text">{row.sales_tax_eway_bill_number || '—'}</InvoiceCell></td>
+                      <td className={tdLeft}><InvoiceCell editor={invoiceEditor} rowKey={`${row.id}-${idx}`} name="ackn_copies_status" label="ACKN Copies Status" type="text">{row.sales_tax_ackn_copies_status || '—'}</InvoiceCell></td>
+                      <td className={tdLeft}>
+                        {canEditInvoice && row.vendor_id ? (
+                          <button
+                            type="button"
+                            className="block max-w-64 truncate rounded text-left text-primary-700 hover:underline disabled:text-gray-500"
+                            aria-label={row.sales_tax_invoice_remarks ? 'Edit remark' : 'Add remark'}
+                            title={row.sales_tax_invoice_remarks || 'Add remark'}
+                            disabled={!!invoiceEditor.draft}
+                            onClick={() => remarkEditor.start(row.sales_tax_tracking_id, row.id, { remarks: row.sales_tax_invoice_remarks })}
+                          >
+                            {row.sales_tax_invoice_remarks || 'Add remark'}
+                          </button>
+                        ) : row.sales_tax_invoice_remarks || '?'}
+                      </td>
                       <td className={tdCenter}>
+                        {canEditInvoice && row.vendor_id && (invoiceEditor.draft?.rowKey === `${row.id}-${idx}`
+                          ? <InvoiceEditActions editor={invoiceEditor} />
+                          : <Button size="sm" variant="secondary" isDisabled={!!invoiceEditor.draft} onClick={() => editInvoice(row, `${row.id}-${idx}`)}>Edit Invoice</Button>)}
                         {canExport && row.workflow === 'JOB_WORK' ? (
                           <button
                             type="button"
@@ -260,16 +294,16 @@ const RingsSalesPage = () => {
                       <td colSpan={5} className={`${tdLeft} font-bold text-gray-900 uppercase tracking-wider`}>
                         Total ({rows.length} {rows.length === 1 ? 'record' : 'records'})
                       </td>
-                      <td colSpan={7} className={tdCenter}>—</td>
+                      <td colSpan={4} className={tdCenter}>—</td>
                       <td className={tdRight}>{totals.pallets}</td>
                       <td className={`${tdRight} text-primary-900`}>{formatQty(totals.qty)}</td>
                       <td className={tdRight}>—</td>
                       <td className={tdRight}>₹ {formatCurrency(totals.basicValue)}</td>
-                      <td className={tdRight}>₹ 0.00</td>
+                      <td className={tdRight}>₹ {formatCurrency(totals.taxAmount)}</td>
                       <td className={`${tdRight} text-primary-900`}>₹ {formatCurrency(totals.invValue)}</td>
                       <td colSpan={4} className={tdCenter}>—</td>
                       <td className={tdRight}>{formatWeight(totals.grossWeight)} kg</td>
-                      <td className={tdCenter}></td>
+                      <td colSpan={4} className={tdCenter}></td>
                     </tr>
                   </tfoot>
                 )}
@@ -278,6 +312,7 @@ const RingsSalesPage = () => {
           )}
         </Card.Body>
       </Card>
+      <InvoiceRemarkDialog remarkEditor={remarkEditor} />
     </div>
   );
 };

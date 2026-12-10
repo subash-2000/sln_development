@@ -11,6 +11,26 @@ DATE = r"\d{1,2}[-/.](?:\d{1,2}|[A-Za-z]{3,9})[-/.]\d{2,4}"
 MONEY = r"\d[\d,]*\.\d{2}(?!\d)"
 INVOICE = r"(?:tax\s+)?invoice\s*(?:no\.?|number)\b\.?"
 EWAY = r"e[\s-]*way\s+bill\s+(?:no\.?|number)"
+LINE_NUMBER = r"\d[\d,]*(?:\.\d+)?"
+PRICE_ROW = re.compile(
+    rf"^[ \t]*(?P<description>[^\n]+?)[ \t]+(?P<qty>{LINE_NUMBER})"
+    rf"(?:[ \t]*(?:NOS?\.?|PCS?\.?|EA|UNT|UNITS?))?[ \t]+"
+    rf"(?P<rate>{LINE_NUMBER})(?:[ \t]+(?:NOS?\.?|PCS?\.?|EA|UNT|UNITS?))?"
+    rf"[ \t]+(?P<amount>{MONEY})[ \t]*$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
+def extract_price_rows(text: str) -> list[dict]:
+    rows = []
+    for match in PRICE_ROW.finditer(text):
+        description = match["description"].strip()
+        if not re.search(r"[a-z]", description, re.IGNORECASE):
+            continue
+        quantity, rate, amount = (_decimal(match[key]) for key in ("qty", "rate", "amount"))
+        if quantity > 0 and abs(quantity * rate - amount) <= Decimal("0.02"):
+            rows.append({"description": description, "unit_rate": str(rate), "basic_value": str(amount)})
+    return rows
 
 
 def _match(pattern, text):
@@ -44,9 +64,11 @@ def scan_supplier_invoice(data: bytes, file_type: str) -> dict:
 
 def _scan_pages(document):
     captures = []
+    price_rows = []
     for page in document:
         native = page.get_text().strip()
         text = native if len(native) > 80 else _ocr_page(page)
+        price_rows.extend(extract_price_rows(page.get_text(sort=True) if len(native) > 80 else text))
         invoice = _match(
             rf"^\s*{INVOICE}[ \t]*:?[ \t]*\n(?:[ \t]*{EWAY}[^\n]*\n)?[ \t]*([\w/-]*\d[\w/-]*)\s*$",
             text,
@@ -61,9 +83,11 @@ def _scan_pages(document):
             invoice_date = _right_of(page, "Date", DATE)
 
         eway = _match(rf"^\s*{EWAY}\.?\s*:?\s*(?:{re.escape(invoice)}[ \t]*\n)?[ \t]*((?:\d[ \t]*){{12}})(?!\d)", text)
-        total = _match(rf"^\s*(?:grand total|total invoice value|invoice total|total)\s*:?\s*[^\d\n]*({MONEY})", text)
+        total = _match(rf"^\s*(?:grand total|total invoice value|invoice total)\s*:?\s*[^\d\n]*({MONEY})", text)
         if not total and native:
             total = _right_of(page, "Total Value", MONEY)
+        if not total:
+            total = _match(rf"^\s*total\s*:?\s*[^\d\n]*({MONEY})", text)
         tax = _match(rf"^\s*(?:total tax amount|total gst|[ics]gst[^\n]*|inte(?:g|rgr?)rated gst|integrated goods and service tax)\s*:?\s*({MONEY})", text)
         if not tax:
             tax = _match(rf"^\s*IGST[^\n]*\n\s*\d+(?:\.\d+)?\s*%\s*\n\s*({MONEY})", text)
@@ -84,4 +108,7 @@ def _scan_pages(document):
         raise ValueError("No invoice number could be read. Try a clearer scan or enter the details manually.")
     if len({capture["invoice_number"] for capture in captures}) > 1:
         raise ValueError("This file contains multiple invoice numbers. Upload one invoice at a time.")
-    return {key: next((row[key] for row in captures if row[key] is not None), None) for key in captures[0]}
+    return {
+        **{key: next((row[key] for row in captures if row[key] is not None), None) for key in captures[0]},
+        "price_rows": price_rows,
+    }

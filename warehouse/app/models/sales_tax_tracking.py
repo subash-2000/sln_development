@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import Date, ForeignKey, Index, Numeric, String, Text, UniqueConstraint
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import BaseEntity
@@ -26,6 +26,7 @@ class SalesTaxInvoiceTracking(BaseEntity):
     tax_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), default=Decimal("0"), nullable=False)
     attachment_path: Mapped[str | None] = mapped_column(String(500))
     remarks: Mapped[str | None] = mapped_column(Text)
+    product_prices: Mapped[dict[str, dict[str, str]] | None] = mapped_column(JSONB)
     packing_weight: Mapped[Decimal | None] = mapped_column(Numeric(14, 3))
     gross_weight: Mapped[Decimal | None] = mapped_column(Numeric(14, 3))
     eway_bill_number: Mapped[str | None] = mapped_column(String(100))

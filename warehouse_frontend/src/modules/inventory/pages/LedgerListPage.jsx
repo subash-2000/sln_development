@@ -24,10 +24,6 @@ const LedgerListPage = () => {
 
   const { data, isLoading, isFetching, error, refetch } = useLedger(list.params);
 
-  const handleExport = () => {
-    console.log('Exporting stock ledger...');
-  };
-
   return (
     <ListPage
       title="Stock Ledger"
@@ -42,7 +38,6 @@ const LedgerListPage = () => {
       searchValue={list.searchInput}
       onSearchChange={list.setSearchInput}
       onRefresh={refetch}
-      onExport={handleExport}
       columns={list.columns}
       onToggleColumn={list.toggleColumn}
       rows={data?.items || []}

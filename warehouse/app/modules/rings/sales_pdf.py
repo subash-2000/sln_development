@@ -74,7 +74,7 @@ def generate_sales_statement_pdf(
             ("QTY", 42),
             ("Rate", 40),
             ("Basic Value", 52),
-            ("IGST", 36),
+            ("Tax", 36),
             ("Inv Value", 50),
             ("Dispatch Date", 52),
             ("PO NO", 46),
@@ -94,7 +94,7 @@ def generate_sales_statement_pdf(
             ("QTY", 44),
             ("Rate", 42),
             ("Basic Value", 54),
-            ("IGST", 36),
+            ("Tax", 36),
             ("Inv Value", 52),
             ("Dispatch Date", 52),
             ("PO NO", 50),
@@ -129,8 +129,6 @@ def generate_sales_statement_pdf(
         write(page, m + 4, y + 12, "No posted dispatches for this filter.", size=8)
         y += row_h
     for row in rows:
-        igst = Decimal("0")
-        inv_value = row.basic_value or 0
         if job_work or not workflow:
             values = [
                 row.product_sku or "",
@@ -142,10 +140,10 @@ def generate_sales_statement_pdf(
                 fmt_date(row.invoice_date),
                 str(row.pallet_count or ""),
                 fmt_qty(row.quantity),
-                fmt_amt(row.unit_rate),
-                fmt_amt(row.basic_value),
-                "0.00",
-                fmt_amt(inv_value),
+                fmt_amt(row.unit_rate) if row.unit_rate is not None else "",
+                fmt_amt(row.basic_value) if row.basic_value is not None else "",
+                fmt_amt(row.igst_amount) if row.igst_amount is not None else "",
+                fmt_amt(row.invoice_value) if row.invoice_value is not None else "",
                 fmt_date(row.dispatch_date),
                 sanitize_po(row.po_number),
                 fmt_amt(row.per_ring_weight),
@@ -162,10 +160,10 @@ def generate_sales_statement_pdf(
                 str(row.box_count or ""),
                 str(row.pallet_count or ""),
                 fmt_qty(row.quantity),
-                fmt_amt(row.unit_rate),
-                fmt_amt(row.basic_value),
-                "0.00",
-                fmt_amt(inv_value),
+                fmt_amt(row.unit_rate) if row.unit_rate is not None else "",
+                fmt_amt(row.basic_value) if row.basic_value is not None else "",
+                fmt_amt(row.igst_amount) if row.igst_amount is not None else "",
+                fmt_amt(row.invoice_value) if row.invoice_value is not None else "",
                 fmt_date(row.dispatch_date),
                 sanitize_po(row.po_number),
                 fmt_amt(row.per_ring_weight),
@@ -194,5 +192,5 @@ def generate_sales_statement_pdf(
     write(page, m + 420, y + 11, fmt_qty(tot_qty), bold=True, size=7)
     write(page, m + 520, y + 11, fmt_amt(tot_basic), bold=True, size=7)
     write(page, page_right - 70, y + 11, fmt_amt(tot_gross), bold=True, size=7)
-    write(page, m, 568, "IGST column is Nil — SLN does not levy GST on Job Work or generate a customer tax invoice.", size=7)
+    write(page, m, 568, "Pricing and tax are sourced from the captured supplier tax invoice.", size=7)
     return doc.tobytes()

@@ -97,14 +97,17 @@ const formatWt = (n) => {
 
 const lineGrossWeight = (qty, ringWt) => (Number(qty) || 0) * (Number(ringWt) || 0);
 
-const lineTotalWeight = (qty, ringWt, packingWt) =>
-  lineGrossWeight(qty, ringWt) + (Number(packingWt) || 0);
+const totalPackingWeight = (line) =>
+  lineGrossWeight(lineNetQty(line), line.packing_weight);
+
+const packingWeightPerUnit = (total, quantity) =>
+  Number(quantity) > 0 ? formatPackingWtInput(Number(total) / Number(quantity)) : '';
 
 const formatPackingWtInput = (value) => {
   const n = Number(value);
   if (!Number.isFinite(n) || n < 0) return '';
   if (n === 0) return '0';
-  return n.toFixed(3);
+  return String(n);
 };
 
 /** PDF header packing → line fields (editable after); per-line values win when present. */
@@ -115,24 +118,15 @@ const applyParsedPackingWeights = (lines, parsedData) => {
   if (hasLinePack) {
     return lines.map((line, idx) => ({
       ...line,
-      packing_weight: formatPackingWtInput(srcItems[idx]?.packing_weight ?? line.packing_weight),
+      packing_weight: packingWeightPerUnit(srcItems[idx]?.packing_weight ?? line.packing_weight, lineNetQty(line)),
     }));
   }
   const docPack = Number(parsedData.packing_weight);
   if (!Number.isFinite(docPack) || docPack <= 0) return lines;
-  const qtys = lines.map((line) => packingQty(line) || Number(line.quantity) || 0);
-  const totalQty = qtys.reduce((sum, q) => sum + q, 0);
-  if (lines.length === 1) {
-    return [{ ...lines[0], packing_weight: formatPackingWtInput(docPack) }];
-  }
-  if (totalQty <= 0) {
-    return lines.map((line, idx) =>
-      idx === 0 ? { ...line, packing_weight: formatPackingWtInput(docPack) } : line
-    );
-  }
+  const totalQty = lines.reduce((sum, line) => sum + lineNetQty(line), 0);
   return lines.map((line, idx) => ({
     ...line,
-    packing_weight: formatPackingWtInput(docPack * (qtys[idx] / totalQty)),
+    packing_weight: packingWeightPerUnit(docPack, totalQty),
   }));
 };
 
@@ -500,7 +494,7 @@ const RingsInwardCreatePage = () => {
       unit_rate: Number(line.unit_rate || 0),
       gst_percent: Number(line.gst_percent || 0),
       per_ring_weight: line.per_ring_weight ?? '',
-      packing_weight: line.packing_weight ?? '',
+      packing_weight: packingWeightPerUnit(line.packing_weight, line.quantity),
       challan_number: line.source_document_number || '',
       reference_number: line.reference_number || '',
       part_number: line.part_number || '',
@@ -843,9 +837,9 @@ const RingsInwardCreatePage = () => {
     const taxable = qty * rate;
     const gst = taxable * (gstPct / 100);
     const ringWt = Number(row?.per_ring_weight) || 0;
-    const pack = Number(row?.packing_weight) || 0;
+    const pack = totalPackingWeight(row);
     const gross = lineGrossWeight(qty, ringWt);
-    const weightTotal = lineTotalWeight(qty, ringWt, pack);
+    const weightTotal = gross + pack;
     return {
       qty,
       taxable,
@@ -955,7 +949,7 @@ const RingsInwardCreatePage = () => {
         lr_number: form.lr_number || null,
         lr_date: form.lr_date || null,
         po_number: form.po_number || null,
-        packing_weight: filled.reduce((sum, line) => sum + Number(line.packing_weight || 0), 0),
+        packing_weight: filled.reduce((sum, line) => sum + totalPackingWeight(line), 0),
         remarks: form.remarks || null,
         lines: filled.map((line) => {
           const product = productOptions.find((p) => String(p.id) === String(line.product_id));
@@ -978,7 +972,7 @@ const RingsInwardCreatePage = () => {
                 : Number(line.short_quantity),
             unit_rate: Number(line.unit_rate || 0),
             per_ring_weight: line.per_ring_weight === '' ? undefined : Number(line.per_ring_weight),
-            packing_weight: Number(line.packing_weight || 0),
+            packing_weight: totalPackingWeight(line),
             source_document_number: String(line.challan_number || '').trim() || undefined,
             source_document_date: line.challan_date || form.supplier_document_date || undefined,
             reference_number: String(line.reference_number || '').trim() || undefined,
@@ -1353,14 +1347,8 @@ const RingsInwardCreatePage = () => {
                               {...register(`lines.${index}.unit_rate`)}
                             />
                           </td>
-                          <td className={rateInputTdClass}>
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              className={numInputRightClass}
-                              readOnly
-                              {...register(`lines.${index}.gst_percent`)}
-                            />
+                          <td className={amountDisplayTdClass}>
+                            {Number(watchedLines?.[index]?.gst_percent) || 0}
                           </td>
                           <td className={`${amountDisplayTdClass} text-xs text-gray-600`}>
                             {formatAmount(lineTotals[index]?.taxable ?? 0)}

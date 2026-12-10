@@ -34,6 +34,7 @@ HEADER_TEXT = {
     "TYPES": "TYPES",
     "Challan NO": "Challan\nNo",
     "Invoice Number": "Invoice\nNumber",
+    "Supplier Tax Invoice": "Supplier Tax\nInvoice",
     "DATE": "Date",
     "TRANSPORTER": "Transporter",
     "REC.DATE": "Rec.\nDate",

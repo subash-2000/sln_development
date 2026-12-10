@@ -98,10 +98,12 @@ class RingsDocument(BaseEntity):
     sln_challan_number: Mapped[str | None] = mapped_column(String(50), nullable=True)
     sln_challan_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     supplier_customer_invoice_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    supplier_tax_invoice_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
     supplier_customer_invoice_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     supplier_invoice_value: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
 
     remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pending_invoice_remark: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     company = relationship("Company", lazy="selectin")
     warehouse = relationship("Warehouse", lazy="selectin")

@@ -508,7 +508,7 @@ class ReportingRepository:
                     func.coalesce(net_weight, 0)
                     + func.coalesce(RingsDocumentLine.packing_weight, 0)
                 ).label("gross_weight"),
-                func.coalesce(RingsDocumentLine.remarks, RingsDocument.remarks).label("remark"),
+                RingsDocumentLine.remarks.label("remark"),
                 func.coalesce(
                     RingsDocumentLine.transporter_name,
                     RingsDocument.transporter_name,

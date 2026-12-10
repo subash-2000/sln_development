@@ -85,7 +85,21 @@ def _fit(cell, value, *, as_text: bool = False) -> None:
     cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=False, shrink_to_fit=True)
 
 
-def _fill(ws: Worksheet, document: RingsDocument, company: Company | None, references=None) -> None:
+def _insert_rows(ws: Worksheet, first: int, count: int) -> None:
+    merged = [span for span in ws.merged_cells.ranges if span.min_row >= first]
+    for span in merged:
+        ws.unmerge_cells(str(span))
+    for row in sorted((row for row in ws.row_dimensions if row >= first), reverse=True):
+        dimension = ws.row_dimensions.pop(row)
+        dimension.index = row + count
+        ws.row_dimensions[row + count] = dimension
+    ws.insert_rows(first, count)
+    for span in merged:
+        span.shift(row_shift=count)
+        ws.merge_cells(str(span))
+
+
+def _fill(ws: Worksheet, document: RingsDocument, company: Company | None, references=None, remark=None) -> None:
     ws.sheet_view.showGridLines = True
     ws.sheet_view.zoomScale = 70
     ws.page_setup.orientation = "portrait"
@@ -93,7 +107,6 @@ def _fill(ws: Worksheet, document: RingsDocument, company: Company | None, refer
     ws.sheet_properties.pageSetUpPr.fitToPage = True
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 1
-    ws.print_area = "B2:N45"
     ws.page_setup.horizontalCentered = True
     ws.sheet_view.view = "normal"
 
@@ -168,7 +181,7 @@ def _fill(ws: Worksheet, document: RingsDocument, company: Company | None, refer
     lines = list(document.lines or [])
     extra = max(0, len(lines) - (DATA_LAST - DATA_FIRST + 1))
     if extra:
-        ws.insert_rows(DATA_LAST + 1, extra)
+        _insert_rows(ws, DATA_LAST + 1, extra)
     last_data_row = DATA_LAST + extra
 
     for row in range(DATA_FIRST, last_data_row + 1):
@@ -235,15 +248,28 @@ def _fill(ws: Worksheet, document: RingsDocument, company: Company | None, refer
     ws.cell(tax_row, 8, 0)
     ws.cell(tax_row, 12, 0)
 
+    remark = (remark or "").strip()
+    has_remark = remark not in {"", "-", "–", "—"}
+    if has_remark:
+        remark_row = tax_row + 2
+        _insert_rows(ws, remark_row, 1)
+        ws.merge_cells(start_row=remark_row, start_column=2, end_row=remark_row, end_column=14)
+        cell = ws.cell(remark_row, 2, f"Remark: {remark}")
+        cell._style = copy(ws.cell(remark_row - 1, 2)._style)
+        cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
+        lines_needed = sum(max(1, (len(line) + 119) // 120) for line in remark.splitlines())
+        ws.row_dimensions[remark_row].height = min(409, max(22.5, 15 * lines_needed))
+    ws.print_area = f"B2:N{45 + extra + has_remark}"
 
-def _workbook(documents: list[RingsDocument], company: Company | None, references=None):
+
+def _workbook(documents: list[RingsDocument], company: Company | None, references=None, remarks=None):
     wb = load_workbook(TEMPLATE)
     pristine = wb.active
     pristine.title = "_template"
     used: set[str] = set()
     for document in documents:
         ws = wb.copy_worksheet(pristine)
-        _fill(ws, document, company, references)
+        _fill(ws, document, company, references, (remarks or {}).get(document.id))
         ws.title = _sheet_title(document, used)
     del wb["_template"]
     if wb.worksheets:
@@ -251,13 +277,13 @@ def _workbook(documents: list[RingsDocument], company: Company | None, reference
     return wb
 
 
-def generate_sln_challan_xlsx(document: RingsDocument, company: Company | None, references=None) -> bytes:
+def generate_sln_challan_xlsx(document: RingsDocument, company: Company | None, references=None, remarks=None) -> bytes:
     buffer = BytesIO()
-    _workbook([document], company, references).save(buffer)
+    _workbook([document], company, references, remarks).save(buffer)
     return buffer.getvalue()
 
 
-def generate_sln_challan_register_xlsx(documents: list[RingsDocument], company: Company | None, references=None) -> bytes:
+def generate_sln_challan_register_xlsx(documents: list[RingsDocument], company: Company | None, references=None, remarks=None) -> bytes:
     buffer = BytesIO()
-    _workbook(documents, company, references).save(buffer)
+    _workbook(documents, company, references, remarks).save(buffer)
     return buffer.getvalue()

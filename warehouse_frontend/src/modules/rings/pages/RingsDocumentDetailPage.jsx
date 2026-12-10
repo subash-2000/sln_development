@@ -209,6 +209,7 @@ const RingsDocumentDetailPage = () => {
           <Field label="LR Date">{dash(data.lr_date)}</Field>
           <Field label="Received Date">{dash(data.received_date)}</Field>
           <Field label="PO Number">{dash(data.po_number)}</Field>
+          {isPick && <Field label="Supplier Tax Invoice">{dash(data.supplier_tax_invoice_number || data.supplier_customer_invoice_number)}</Field>}
           <Field label="Packing Weight (kg)">{formatWt(data.packing_weight)}</Field>
           {!isInward && <Field label="Buyer">{dash(data.customer_name)}</Field>}
           {!isInward && <Field label="SLN challan">{dash(data.sln_challan_number)}</Field>}

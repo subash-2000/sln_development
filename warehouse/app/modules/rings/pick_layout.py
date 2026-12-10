@@ -23,7 +23,7 @@ JOB_WORK_HEADERS = [
     "Supplier Name",
     "Buyer Name",
     "Sln To Supplier Challan Number",
-    "Supplier To Customer Invoice Number",
+    "Supplier Tax Invoice",
     "Purchase Order Number",
     "Heat Number",
     "Per Ring Weight",
@@ -47,6 +47,7 @@ DIRECT_HEADERS = [
     "Per Ring Weight",
     "Packing Weight",
     "Gross Weight",
+    "Supplier Tax Invoice",
 ]
 
 
@@ -70,6 +71,7 @@ def pick_line_values(document: RingsDocument, line) -> list:
     buyer_name = document.customer.name if document.customer else ""
     sku = line.product.sku if line.product else ""
     workflow = document.workflow or InvoiceWorkflow.JOB_WORK.value
+    tax_invoice_no = document.supplier_tax_invoice_number or document.supplier_customer_invoice_number or ""
     invoice_no = getattr(line, "source_document_number", None) or document.supplier_document_number or ""
     invoice_date = getattr(line, "source_document_date", None) or document.supplier_document_date
     transporter = getattr(line, "transporter_name", None) or document.transporter_name or ""
@@ -97,10 +99,11 @@ def pick_line_values(document: RingsDocument, line) -> list:
             float(ring_wt),
             float(packing_wt),
             float(gross),
+            tax_invoice_no,
         ]
     return common_front + [
         document.sln_challan_number or "",
-        document.supplier_customer_invoice_number or "",
+        tax_invoice_no,
         document.po_number or "",
         line.heat_number or "",
         float(ring_wt),
@@ -127,11 +130,11 @@ def pick_display_values(document: RingsDocument, line) -> list[str]:
 
 
 def group_picks_by_buyer(documents: list[RingsDocument]) -> list[tuple[str, list[RingsDocument]]]:
-    grouped: dict[str, list[RingsDocument]] = defaultdict(list)
+    grouped: dict[tuple[str, str], list[RingsDocument]] = defaultdict(list)
     for doc in documents:
         name = (doc.customer.name if doc.customer else "") or "Unassigned buyer"
-        grouped[name].append(doc)
-    return sorted(grouped.items(), key=lambda item: item[0].lower())
+        grouped[(name, doc.workflow or InvoiceWorkflow.JOB_WORK.value)].append(doc)
+    return [(key[0], docs) for key, docs in sorted(grouped.items(), key=lambda item: item[0][0].casefold())]
 
 
 def pick_sheet_date(documents: list[RingsDocument]) -> str:

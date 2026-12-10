@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { FileUp, Upload, X } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import PageHeader from '../../../components/common/PageHeader';
@@ -9,15 +9,28 @@ import StatusBadge from '../../../components/ui/StatusBadge';
 import apiClient from '../../../services/api/client';
 import { unwrapData, unwrapList } from '../../../services/api/unwrap';
 
+import { usePermission } from '../../../components/navigation/section-access';
+import { useInlineInvoice } from '../hooks/use-inline-invoice';
+import { InvoiceCell, InvoiceEditActions, InvoiceRemarkDialog } from '../components/InlineInvoice';
+import { formatCurrency, formatDate } from '../../../utils/formatters';
+
 const field = 'w-full bg-white border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none';
 const label = 'block text-sm font-medium text-gray-700 space-y-1.5';
 const emptyForm = () => ({
   delivery_challan_id: '', invoice_number: '', invoice_date: '',
   invoice_amount: '', tax_amount: '0', remarks: '',
   packing_weight: '', gross_weight: '', eway_bill_number: '', ackn_copies_status: '',
+  product_prices: {},
 });
 
 export default function SalesTaxTrackingPage() {
+  const canEdit = usePermission('invoice.create');
+  const canExport = usePermission('finance.export');
+  const editor = useInlineInvoice();
+  const remarkEditor = useInlineInvoice({ remarkOnly: true });
+  const editingRemark = !!remarkEditor.draft;
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
   const invoiceInputRef = useRef(null);
   const queryClient = useQueryClient();
   const [show, setShow] = useState(false);
@@ -30,11 +43,13 @@ export default function SalesTaxTrackingPage() {
   const openTracking = (dispatch) => {
     setSelectedDispatch(dispatch);
     setForm({
-      ...emptyForm(), delivery_challan_id: dispatch.delivery_challan_id,
+      ...emptyForm(), delivery_challan_id: dispatch.delivery_challan_id, remarks: dispatch.remarks ?? '',
+      invoice_number: dispatch.invoice_number ?? '',
+      product_prices: dispatch.product_prices || {},
       ...(dispatch.id ? {
         invoice_number: dispatch.invoice_number, invoice_date: dispatch.invoice_date,
         invoice_amount: dispatch.invoice_amount, tax_amount: dispatch.tax_amount,
-        remarks: dispatch.remarks ?? '', packing_weight: dispatch.packing_weight ?? '',
+        packing_weight: dispatch.packing_weight ?? '',
         gross_weight: dispatch.gross_weight ?? '', eway_bill_number: dispatch.eway_bill_number ?? '',
         ackn_copies_status: dispatch.ackn_copies_status ?? '',
       } : {}),
@@ -55,6 +70,9 @@ export default function SalesTaxTrackingPage() {
         eway_bill_number: payload.eway_bill_number.trim() || null,
         ackn_copies_status: payload.ackn_copies_status.trim() || null,
         remarks: payload.remarks.trim() || null,
+        product_prices: Object.fromEntries(Object.entries(payload.product_prices).filter(([, price]) =>
+          price.unit_rate !== '' || price.basic_value !== ''
+        )),
       };
       return selectedDispatch.id
         ? unwrapData(await apiClient.patch(`/sales-tax-invoices/${selectedDispatch.id}/details`, details))
@@ -65,6 +83,7 @@ export default function SalesTaxTrackingPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['sales-tax-tracking'] });
+      queryClient.invalidateQueries({ queryKey: ['rings-sales'] });
       setShow(false);
       setSelectedDispatch(null);
       setForm(emptyForm());
@@ -79,12 +98,30 @@ export default function SalesTaxTrackingPage() {
         timeout: 120000,
       }));
     },
-    onSuccess: (details) => setForm((current) => {
+    onSuccess: ({ price_rows = [], ...details }) => setForm((current) => {
       const scanned = Object.fromEntries(Object.entries(details).map(([key, value]) => [key, value == null ? '' : String(value)]));
-      return { ...current, ...scanned };
+      const normalize = (value) => String(value).toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
+      const productPrices = {};
+      const products = Object.entries(selectedDispatch.products || {}).map(([id, sku]) => [id, normalize(sku)]);
+      const pricesByProduct = new Map();
+      for (const row of price_rows) {
+        const description = ` ${normalize(row.description)} `;
+        const matches = products.filter(([, sku]) => sku && description.includes(` ${sku} `));
+        if (matches.length !== 1) continue;
+        const [id] = matches[0];
+        const prices = pricesByProduct.get(id) || [];
+        prices.push(row);
+        pricesByProduct.set(id, prices);
+      }
+      for (const [id, prices] of pricesByProduct) {
+        if (prices.length !== 1) continue;
+        const [{ unit_rate, basic_value }] = prices;
+        productPrices[id] = { unit_rate, basic_value };
+      }
+      return { ...current, ...scanned, product_prices: productPrices };
     }),
   });
-  const columns = useMemo(() => [
+  const columns = [
     { key: 'dispatch_date', label: 'Dispatch Date', type: 'date' },
     { key: 'dispatch_number', label: 'Dispatch No.' },
     { key: 'delivery_challan_number', label: 'Delivery Challan' },
@@ -101,29 +138,114 @@ export default function SalesTaxTrackingPage() {
     { key: 'remarks', label: 'Remark' },
     { key: 'ackn_copies_status', label: 'ACKN Copies Status' },
     { key: 'tracking_status', label: 'Status', render: (value) => <StatusBadge status={value} /> },
-  ], []);
+  ];
+  const editableTypes = {
+    invoice_number: 'text', invoice_date: 'date', invoice_amount: 'number',
+    tax_amount: 'number', packing_weight: 'number', gross_weight: 'number',
+    eway_bill_number: 'text', ackn_copies_status: 'text', remarks: 'text',
+  };
+  const startEdit = (row) => editor.start(row.id, row.delivery_challan_id,
+    Object.fromEntries(Object.keys(editableTypes).map(key => [key, row[key]])));
+  const tableColumns = columns.map(column => {
+    const type = editableTypes[column.key];
+    if (!type) return column;
+    if (column.key === 'remarks' && canEdit) {
+      return {
+        ...column,
+        render: (value, row) => (
+          <InvoiceCell editor={editor} rowKey={row.delivery_challan_id} name="remarks" label="Remark">
+            <button
+              type="button"
+              className="block max-w-64 truncate rounded text-left text-primary-700 hover:underline disabled:text-gray-500"
+              aria-label={value ? 'Edit remark' : 'Add remark'}
+              title={value || 'Add remark'}
+              disabled={!!editor.draft}
+              onClick={() => remarkEditor.start(row.id, row.delivery_challan_id, { remarks: value })}
+            >
+              {value || 'Add remark'}
+            </button>
+          </InvoiceCell>
+        ),
+      };
+    }
+    return {
+      ...column,
+      render: (value, row) => (
+        <InvoiceCell editor={editor} rowKey={row.delivery_challan_id} name={column.key} label={column.label} type={type}>
+          {value == null || value === '' ? '-' : column.type === 'date' ? formatDate(value)
+            : column.type === 'currency' ? formatCurrency(value) : value}
+        </InvoiceCell>
+      ),
+    };
+  });
+  const exportExcel = async () => {
+    setExporting(true);
+    setExportError('');
+    try {
+      const rows = [];
+      let page = 1;
+      while (true) {
+        const result = unwrapList(await apiClient.get('/sales-tax-invoices', { params: { page, page_size: 200 } }));
+        const items = result?.items || [];
+        rows.push(...items);
+        if (items.length < 200 || rows.length >= (result?.pagination?.total ?? Infinity)) break;
+        page += 1;
+      }
+      const { exportSupplierTaxInvoicesToExcel } = await import('../../reports/utils/excel-export');
+      await exportSupplierTaxInvoicesToExcel([...columns, { key: 'price_details', label: 'Invoice Product Prices' }], rows.map(row => ({
+        ...row,
+        price_details: Object.entries(row.product_prices || {}).map(([id, price]) =>
+          `${row.products?.[id] || id}: ${price.unit_rate} / ${price.basic_value}`
+        ).join('\n'),
+      })));
+    } catch (err) {
+      setExportError(err.response?.data?.message || err.message);
+    } finally {
+      setExporting(false);
+    }
+  };
   const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
+  const setPrice = (id, key, value) => setForm(current => ({
+    ...current,
+    product_prices: {
+      ...current.product_prices,
+      [id]: { unit_rate: '', basic_value: '', ...current.product_prices[id], [key]: value },
+    },
+  }));
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Supplier Tax Invoice Tracking"
+        actions={canExport && <Button onClick={exportExcel} isLoading={exporting} isDisabled={!!editor.draft || editingRemark || show || !data?.items?.length}>Export Excel</Button>}
         description="Posted dispatches and the supplier tax invoices received against them."
         breadcrumbs={[{ label: 'Dashboard', to: '/dashboard' }, { label: 'Finance' }, { label: 'Supplier Tax Invoices' }]}
       />
+      {(exportError || editor.save.error) && (
+        <p role="alert" className="text-sm text-red-600">
+          {exportError || editor.save.error?.response?.data?.message || editor.save.error?.message}
+        </p>
+      )}
       <DataTable
-        columns={columns}
+        singleLine
+        columns={tableColumns}
         data={data?.items || []}
         isLoading={isLoading}
         error={error}
         emptyTitle="No posted dispatches found"
         emptyDescription="Posted outward dispatches will automatically appear here."
-        actions={(row) => row.tracking_status === 'PENDING' ? (
-          <Button size="sm" onClick={() => openTracking(row)}>Capture Invoice</Button>
+        actions={canEdit ? (row) => editor.draft?.rowKey === row.delivery_challan_id ? (
+          <InvoiceEditActions editor={editor} />
+        ) : row.id ? (
+          <span className="inline-flex gap-1">
+            <Button size="sm" variant="secondary" isDisabled={!!editor.draft} onClick={() => startEdit(row)}>Edit Details</Button>
+            <Button size="sm" variant="secondary" isDisabled={!!editor.draft} onClick={() => openTracking(row)}>Upload Invoice</Button>
+          </span>
         ) : (
-          <Button size="sm" variant="secondary" onClick={() => openTracking(row)}>Edit Details</Button>
-        )}
+          <Button size="sm" isDisabled={!!editor.draft} onClick={() => openTracking(row)}>Capture Invoice</Button>
+        ) : undefined}
       />
+      <InvoiceRemarkDialog remarkEditor={remarkEditor} />
       {show && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
           <Card className="w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-xl">
@@ -166,6 +288,30 @@ export default function SalesTaxTrackingPage() {
                 <label className={label}>E-Way Bill Number<input maxLength={100} className={field} value={form.eway_bill_number} onChange={set('eway_bill_number')} /></label>
                 <label className={label}>ACKN Copies Status (Manual)<input maxLength={100} className={field} value={form.ackn_copies_status} onChange={set('ackn_copies_status')} /></label>
                 <label className={`${label} md:col-span-3`}>Remarks<textarea className={`${field} min-h-20 resize-y`} value={form.remarks} onChange={set('remarks')} /></label>
+                {!!Object.keys(selectedDispatch?.products || {}).length && (
+                  <fieldset className="space-y-3 md:col-span-3">
+                    <legend className="text-sm font-semibold text-gray-900">Invoice Product Prices</legend>
+                    <p className="text-xs text-gray-600">Review the scanned rate and taxable amount for each SKU. Enter any missing values directly from the invoice.</p>
+                    {Object.entries(selectedDispatch.products).map(([id, sku]) => {
+                      const price = form.product_prices[id] || {};
+                      return (
+                        <div key={id} className="grid items-end gap-3 sm:grid-cols-3">
+                          <span className="py-2 text-sm font-medium">{sku}</span>
+                          <label className={label}>Invoice Rate
+                            <input aria-label={`${sku} invoice rate`} className={field} type="number" min="0" step="0.000001"
+                              required={!!price.basic_value} value={price.unit_rate ?? ''}
+                              onChange={e => setPrice(id, 'unit_rate', e.target.value)} />
+                          </label>
+                          <label className={label}>Taxable Amount
+                            <input aria-label={`${sku} invoice taxable amount`} className={field} type="number" min="0" step="0.01"
+                              required={!!price.unit_rate} value={price.basic_value ?? ''}
+                              onChange={e => setPrice(id, 'basic_value', e.target.value)} />
+                          </label>
+                        </div>
+                      );
+                    })}
+                  </fieldset>
+                )}
                 {create.error && <div className="md:col-span-3 text-sm text-red-600">{create.error.response?.data?.message || create.error.message}</div>}
                 <div className="md:col-span-3 flex justify-end gap-3 border-t border-gray-100 pt-4">
                   <Button type="button" variant="secondary" isDisabled={scan.isPending || create.isPending} onClick={() => setShow(false)}>Cancel</Button>
