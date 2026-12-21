@@ -153,6 +153,9 @@ async def create(payload: TrackingCreate, context: TenantContext = Depends(get_c
         created_by_id=user.id, updated_by_id=user.id,
     )
     dispatch.pending_invoice_remark = None
+    for line in dispatch.lines:
+        if line.product_id in payload.product_prices:
+            line.is_rate_overridden = False
     db.add(row)
     await db.commit()
     await db.refresh(row)
@@ -241,6 +244,9 @@ async def update_details(tracking_id: uuid.UUID, payload: TrackingUpdate, contex
     updates = payload.model_dump(exclude_unset=True)
     if "product_prices" in updates:
         updates["product_prices"] = serialize_product_prices(dispatch, payload.product_prices or {})
+        for line in dispatch.lines:
+            if line.product_id in (payload.product_prices or {}):
+                line.is_rate_overridden = False
     for key in ("invoice_number", "invoice_date", "invoice_amount", "tax_amount"):
         if key in updates and updates[key] is None:
             raise ValidationException("Invoice number, date and amounts cannot be cleared")

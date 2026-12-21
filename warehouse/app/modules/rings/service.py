@@ -1513,11 +1513,14 @@ class RingsService:
                     else None
                 ) or product_master_rates.get(line.product_id)
                 line_rate = line.unit_rate if (line.unit_rate is not None and line.unit_rate > 0) else None
-                unit_rate = (
-                    invoice_rate
-                    if invoice_rate is not None
-                    else (master_rate if master_rate is not None else line_rate)
-                )
+                if getattr(line, "is_rate_overridden", False):
+                    unit_rate = line.unit_rate
+                else:
+                    unit_rate = (
+                        invoice_rate
+                        if invoice_rate is not None
+                        else (master_rate if master_rate is not None else line_rate)
+                    )
                 basic = basic_value(line.quantity, unit_rate) if unit_rate is not None else None
                 tax_amt = tracking.tax_amount if tracking and index == 0 else None
                 inv_val = (
@@ -1531,6 +1534,8 @@ class RingsService:
                 result.append(
                     RingsSalesRow(
                         id=doc.id,
+                        line_id=line.id,
+                        product_id=line.product_id,
                         document_number=doc.document_number,
                         workflow=doc.workflow,
                         vendor_id=doc.vendor_id,
@@ -1571,6 +1576,82 @@ class RingsService:
                     )
                 )
         return result
+
+    async def update_sales_line_rate(
+        self,
+        doc_id: uuid.UUID,
+        line_id: uuid.UUID,
+        unit_rate: Decimal,
+        company_id: uuid.UUID,
+        user_id: uuid.UUID,
+    ) -> RingsSalesRow:
+        """Update the unit rate on a posted outward line and return its refreshed sales row."""
+        from app.models.sales_tax_tracking import SalesTaxInvoiceTracking
+
+        doc = await self.repo.get_by_id(doc_id, company_id)
+        if (
+            not doc
+            or doc.document_type != RingsDocumentType.OUTWARD.value
+            or doc.status != RingsDocumentStatus.POSTED.value
+        ):
+            raise NotFoundException("Posted outward dispatch not found")
+
+        target_line = next((line for line in doc.lines if line.id == line_id), None)
+        if not target_line:
+            raise NotFoundException("Dispatch line not found")
+
+        new_rate = Decimal(str(unit_rate)).quantize(Decimal("0.0001"))
+        new_basic = basic_value(target_line.quantity, new_rate)
+        old_rate = target_line.unit_rate
+
+        target_line.unit_rate = new_rate
+        target_line.basic_value = new_basic
+        target_line.is_rate_overridden = True
+        doc.updated_by_id = user_id
+
+        tracking = await self.db.scalar(
+            select(SalesTaxInvoiceTracking).where(
+                SalesTaxInvoiceTracking.company_id == company_id,
+                SalesTaxInvoiceTracking.delivery_challan_id == doc.id,
+                SalesTaxInvoiceTracking.is_active.is_(True),
+            )
+        )
+        if tracking and isinstance(tracking.product_prices, dict):
+            product_key = str(target_line.product_id)
+            same_product_lines = [
+                line for line in doc.lines if line.product_id == target_line.product_id
+            ]
+            if product_key in tracking.product_prices and len(same_product_lines) == 1:
+                updated_prices = dict(tracking.product_prices)
+                updated_prices[product_key] = {
+                    "unit_rate": str(new_rate),
+                    "basic_value": str(new_basic),
+                }
+                tracking.product_prices = updated_prices
+                tracking.updated_by_id = user_id
+
+        await log_audit(
+            db=self.db,
+            user_id=user_id,
+            company_id=company_id,
+            action=AuditAction.UPDATE.value,
+            module="rings",
+            entity_name="RingsDocumentLine",
+            entity_id=str(target_line.id),
+            old_values={"unit_rate": str(old_rate) if old_rate is not None else None},
+            new_values={
+                "unit_rate": str(new_rate),
+                "basic_value": str(new_basic),
+                "document_id": str(doc.id),
+            },
+        )
+        await self.db.commit()
+
+        rows = await self.sales_statement(company_id)
+        updated_row = next((row for row in rows if row.line_id == line_id), None)
+        if not updated_row:
+            raise NotFoundException("Updated sales row not found")
+        return updated_row
 
     async def _supplier_challan_references(self, documents, company_id):
         parent_ids = {doc.parent_document_id for doc in documents if doc.parent_document_id}

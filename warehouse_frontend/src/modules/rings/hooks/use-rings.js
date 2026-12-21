@@ -124,3 +124,17 @@ export const useRingsSales = (params) =>
     queryKey: ['rings-sales', params],
     queryFn: () => ringsApi.sales(params),
   });
+
+export const useUpdateRingsSalesRate = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ docId, lineId, unitRate }) =>
+      ringsApi.updateSalesLineRate(docId, lineId, unitRate),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['rings-sales'] });
+      queryClient.invalidateQueries({ queryKey: ['sales-tax-tracking'] });
+      queryClient.invalidateQueries({ queryKey: ['rings-documents'] });
+      queryClient.invalidateQueries({ queryKey: ['rings-document'] });
+    },
+  });
+};

@@ -267,8 +267,14 @@ class RingsDayCloseRow(BaseModel):
     closing_qty: Decimal
 
 
+class RingsSalesRateUpdate(BaseModel):
+    unit_rate: Decimal = Field(..., ge=0)
+
+
 class RingsSalesRow(BaseModel):
     id: uuid.UUID
+    line_id: uuid.UUID | None = None
+    product_id: uuid.UUID | None = None
     document_number: str
     workflow: str
     vendor_id: uuid.UUID | None = None

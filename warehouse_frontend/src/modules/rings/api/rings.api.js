@@ -105,6 +105,12 @@ export const ringsApi = {
   dayClose: async (params) =>
     unwrapData(await apiClient.get(ENDPOINTS.RINGS.DAY_CLOSE, { params: buildListParams(params) })),
   sales: async (params) => unwrapData(await apiClient.get(ENDPOINTS.RINGS.SALES, { params: buildListParams(params) })),
+  updateSalesLineRate: async (docId, lineId, unitRate) =>
+    unwrapData(
+      await apiClient.patch(ENDPOINTS.RINGS.LINE_RATE(docId, lineId), {
+        unit_rate: unitRate,
+      })
+    ),
   downloadChallanPdf: (id) => getPdf(ENDPOINTS.RINGS.CHALLAN_PDF(id), `sln-challan-${id}.pdf`),
   downloadChallanXlsx: (id) => getXlsx(ENDPOINTS.RINGS.CHALLAN_XLSX(id), `sln-challan-${id}.xlsx`),
   downloadPickPdf: (id) => getPdf(ENDPOINTS.RINGS.PICK_PDF(id), `rings-pick-${id}.pdf`),

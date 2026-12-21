@@ -119,6 +119,7 @@ export const ENDPOINTS = {
     DISPATCH: (id) => `/rings/picks/${id}/dispatch`,
     DOCUMENTS: '/rings/documents',
     DOCUMENT: (id) => `/rings/documents/${id}`,
+    LINE_RATE: (docId, lineId) => `/rings/documents/${docId}/lines/${lineId}/rate`,
     STOCK: '/rings/stock',
     DAY_CLOSE: '/rings/reports/day-close',
     SALES: '/rings/reports/sales',

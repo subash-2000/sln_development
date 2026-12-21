@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { Check, Pencil, X } from 'lucide-react';
 import PageHeader from '../../../components/common/PageHeader';
 import Button from '../../../components/ui/Button';
 import Card from '../../../components/ui/Card';
@@ -6,7 +7,7 @@ import { useInlineInvoice } from '../../billing/hooks/use-inline-invoice';
 import { InvoiceCell, InvoiceEditActions, InvoiceRemarkDialog } from '../../billing/components/InlineInvoice';
 import { useVendors } from '../../vendors/hooks/use-vendors';
 import { ringsApi } from '../api/rings.api';
-import { useRingsSales } from '../hooks/use-rings';
+import { useRingsSales, useUpdateRingsSalesRate } from '../hooks/use-rings';
 
 const thBase =
   'px-4 py-3 text-[11px] font-bold text-gray-700 uppercase tracking-wider whitespace-nowrap bg-gray-100/90 border-b border-gray-200 select-none';
@@ -53,8 +54,14 @@ import { usePermission } from '../../../components/navigation/section-access';
 
 const RingsSalesPage = () => {
   const canEditInvoice = usePermission('invoice.create');
+  const canEditOutward = usePermission('logistics.outward');
+  const canEditPick = usePermission('operations.pick.edit');
+  const canEditRate = canEditInvoice || canEditOutward || canEditPick;
   const invoiceEditor = useInlineInvoice();
   const remarkEditor = useInlineInvoice({ remarkOnly: true });
+  const updateSalesRate = useUpdateRingsSalesRate();
+  const [rateDraft, setRateDraft] = useState(null);
+  const [rateValidationError, setRateValidationError] = useState('');
   const editInvoice = (row, rowKey) => invoiceEditor.start(row.sales_tax_tracking_id, row.id, {
     invoice_number: row.sales_tax_invoice_number,
     invoice_date: row.sales_tax_invoice_date,
@@ -62,6 +69,42 @@ const RingsSalesPage = () => {
     eway_bill_number: row.sales_tax_eway_bill_number,
     ackn_copies_status: row.sales_tax_ackn_copies_status,
   }, rowKey);
+  const startRateEdit = (row, rowKey) => {
+    if (!row?.id || !row?.line_id) return;
+    updateSalesRate.reset();
+    setRateValidationError('');
+    setRateDraft({
+      rowKey,
+      docId: row.id,
+      lineId: row.line_id,
+      value: row.unit_rate == null ? '' : String(row.unit_rate),
+    });
+  };
+  const cancelRateEdit = () => {
+    updateSalesRate.reset();
+    setRateValidationError('');
+    setRateDraft(null);
+  };
+  const saveRateEdit = async () => {
+    if (!rateDraft) return;
+    const raw = String(rateDraft.value ?? '').trim();
+    const numeric = Number(raw);
+    if (raw === '' || !Number.isFinite(numeric) || numeric < 0) {
+      setRateValidationError('Enter a valid non-negative rate.');
+      return;
+    }
+    setRateValidationError('');
+    try {
+      await updateSalesRate.mutateAsync({
+        docId: rateDraft.docId,
+        lineId: rateDraft.lineId,
+        unitRate: raw,
+      });
+      setRateDraft(null);
+    } catch {
+      // Displayed via updateSalesRate.error alert
+    }
+  };
   const canExport = usePermission('operations.export');
   const [vendorId, setVendorId] = useState('');
   const [customerId, setCustomerId] = useState('');
@@ -140,7 +183,7 @@ const RingsSalesPage = () => {
             >
               Download SLN challans Excel
             </Button>
-            <Button type="button" disabled={isLoading || rows.length === 0 || !!invoiceEditor.draft || !!remarkEditor.draft} onClick={async () => {
+            <Button type="button" disabled={isLoading || rows.length === 0 || !!invoiceEditor.draft || !!remarkEditor.draft || !!rateDraft} onClick={async () => {
               try {
                 const { exportRingsSalesToExcel } = await import('../../reports/utils/excel-export');
                 await exportRingsSalesToExcel(rows, totals);
@@ -154,9 +197,13 @@ const RingsSalesPage = () => {
         )}
       />
       <Card>
-        {invoiceEditor.save.error && (
+        {(invoiceEditor.save.error || rateValidationError || updateSalesRate.error) && (
           <p role="alert" className="p-3 text-sm text-red-600">
-            {invoiceEditor.save.error.response?.data?.message || invoiceEditor.save.error.message}
+            {rateValidationError ||
+              updateSalesRate.error?.response?.data?.message ||
+              updateSalesRate.error?.message ||
+              invoiceEditor.save.error?.response?.data?.message ||
+              invoiceEditor.save.error?.message}
           </p>
         )}
         <Card.Body className="space-y-4">
@@ -207,7 +254,7 @@ const RingsSalesPage = () => {
                     <th className={`${thCenter} min-w-[100px]`}>Tracking</th>
                     <th className={`${thRight} min-w-[80px]`}>Pallets</th>
                     <th className={`${thRight} min-w-[110px]`}>QTY</th>
-                    <th className={`${thRight} min-w-[90px]`}>Rate (₹)</th>
+                    <th className={`${thRight} min-w-[140px]`}>Rate (₹)</th>
                     <th className={`${thRight} min-w-[120px]`}>Basic Value (₹)</th>
                     <th className={`${thRight} min-w-[90px]`}>Tax (₹)</th>
                     <th className={`${thRight} min-w-[120px]`}>Inv Value (₹)</th>
@@ -223,29 +270,110 @@ const RingsSalesPage = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {rows.map((row, idx) => (
-                    <tr key={`${row.id}-${idx}`} className="hover:bg-primary-50/40 transition-colors odd:bg-white even:bg-gray-50/30">
+                  {rows.map((row, idx) => {
+                    const rowKey = `${row.id}-${idx}`;
+                    const isEditingRate = rateDraft?.rowKey === rowKey;
+                    const rawDraftRate = isEditingRate ? String(rateDraft.value ?? '').trim() : '';
+                    const parsedDraftRate =
+                      isEditingRate &&
+                      rawDraftRate !== '' &&
+                      Number.isFinite(Number(rawDraftRate)) &&
+                      Number(rawDraftRate) >= 0
+                        ? Number(rawDraftRate)
+                        : null;
+                    const displayBasicValue =
+                      parsedDraftRate !== null
+                        ? Number((Number(row.quantity || 0) * parsedDraftRate).toFixed(2))
+                        : row.basic_value;
+                    const displayInvValue =
+                      parsedDraftRate !== null
+                        ? Number(((displayBasicValue || 0) + Number(row.igst_amount || 0)).toFixed(2))
+                        : row.invoice_value;
+                    return (
+                    <tr key={rowKey} className="hover:bg-primary-50/40 transition-colors odd:bg-white even:bg-gray-50/30">
                       <td className={`${tdLeft} font-semibold text-gray-900`}>{row.product_sku || '—'}</td>
                       <td className={`${tdLeft} font-mono`}>{row.supplier_document_number || '—'}</td>
                       <td className={tdLeft}>{row.challan_date || '—'}</td>
                       <td className={tdLeft}>{row.transporter_name || '—'}</td>
                       <td className={`${tdLeft} font-medium text-gray-900`}>{row.customer_name || '—'}</td>
-                      <td className={`${tdLeft} font-mono`}><InvoiceCell editor={invoiceEditor} rowKey={`${row.id}-${idx}`} name="invoice_number" label="Tax Invoice Number" type="text">{row.sales_tax_invoice_number || '—'}</InvoiceCell></td>
-                      <td className={tdLeft}><InvoiceCell editor={invoiceEditor} rowKey={`${row.id}-${idx}`} name="invoice_date" label="Tax Invoice Date" type="date">{row.sales_tax_invoice_date || '—'}</InvoiceCell></td>
+                      <td className={`${tdLeft} font-mono`}><InvoiceCell editor={invoiceEditor} rowKey={rowKey} name="invoice_number" label="Tax Invoice Number" type="text">{row.sales_tax_invoice_number || '—'}</InvoiceCell></td>
+                      <td className={tdLeft}><InvoiceCell editor={invoiceEditor} rowKey={rowKey} name="invoice_date" label="Tax Invoice Date" type="date">{row.sales_tax_invoice_date || '—'}</InvoiceCell></td>
                       <td className={tdCenter}>{row.sales_tax_tracking_status}</td>
                       <td className={tdRight}>{row.pallet_count ?? 0}</td>
                       <td className={`${tdRight} font-semibold text-gray-900`}>{formatQty(row.quantity)}</td>
-                      <td className={tdRight}>{formatRate(row.unit_rate)}</td>
-                      <td className={tdRight}>{formatCurrency(row.basic_value)}</td>
+                      <td className={tdRight}>
+                        {isEditingRate ? (
+                          <div className="inline-flex items-center justify-end gap-1">
+                            <input
+                              autoFocus
+                              aria-label="Rate"
+                              type="number"
+                              min="0"
+                              step="0.0001"
+                              disabled={updateSalesRate.isPending}
+                              value={rateDraft.value}
+                              onChange={(e) => {
+                                setRateValidationError('');
+                                setRateDraft((curr) => (curr ? { ...curr, value: e.target.value } : curr));
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  e.preventDefault();
+                                  if (!updateSalesRate.isPending) saveRateEdit();
+                                } else if (e.key === 'Escape') {
+                                  e.preventDefault();
+                                  if (!updateSalesRate.isPending) cancelRateEdit();
+                                }
+                              }}
+                              className="w-24 rounded border border-primary-400 bg-white px-2 py-1 text-right text-xs font-mono tabular-nums focus:outline-none focus:ring-2 focus:ring-primary-500"
+                            />
+                            <button
+                              type="button"
+                              aria-label="Save rate"
+                              title="Save rate"
+                              disabled={updateSalesRate.isPending}
+                              onClick={saveRateEdit}
+                              className="inline-flex items-center justify-center rounded bg-primary-600 p-1 text-white hover:bg-primary-700 disabled:opacity-50"
+                            >
+                              <Check className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Cancel rate edit"
+                              title="Cancel"
+                              disabled={updateSalesRate.isPending}
+                              onClick={cancelRateEdit}
+                              className="inline-flex items-center justify-center rounded border border-gray-300 bg-white p-1 text-gray-600 hover:bg-gray-100 disabled:opacity-50"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        ) : canEditRate && row.id && row.line_id ? (
+                          <button
+                            type="button"
+                            title="Click to edit rate"
+                            aria-label={`Edit rate (${formatRate(row.unit_rate)})`}
+                            disabled={!!invoiceEditor.draft || !!remarkEditor.draft || !!rateDraft || updateSalesRate.isPending}
+                            onClick={() => startRateEdit(row, rowKey)}
+                            className="group inline-flex items-center justify-end gap-1 rounded px-1.5 py-0.5 text-right font-mono tabular-nums text-primary-700 hover:bg-primary-50 hover:text-primary-800 disabled:cursor-not-allowed disabled:text-gray-500 disabled:hover:bg-transparent"
+                          >
+                            <span>{formatRate(row.unit_rate)}</span>
+                            <Pencil className="h-3 w-3 opacity-60 group-hover:opacity-100" />
+                          </button>
+                        ) : (
+                          formatRate(row.unit_rate)
+                        )}
+                      </td>
+                      <td className={tdRight}>{formatCurrency(displayBasicValue)}</td>
                       <td className={tdRight}>{formatCurrency(row.igst_amount)}</td>
-                      <td className={`${tdRight} font-semibold text-gray-900`}>{formatCurrency(row.invoice_value)}</td>
+                      <td className={`${tdRight} font-semibold text-gray-900`}>{formatCurrency(displayInvValue)}</td>
                       <td className={tdLeft}>{row.dispatch_date || '—'}</td>
                       <td className={`${tdLeft} font-mono`}>{row.po_number || '—'}</td>
                       <td className={tdRight}>{formatWeight(row.per_ring_weight)}</td>
                       <td className={tdRight}>{formatWeight(row.packing_weight)}</td>
                       <td className={tdRight}>{formatWeight(row.line_gross_weight || row.gross_weight)}</td>
-                      <td className={tdLeft}><InvoiceCell editor={invoiceEditor} rowKey={`${row.id}-${idx}`} name="eway_bill_number" label="E-Way Bill Number" type="text">{row.sales_tax_eway_bill_number || '—'}</InvoiceCell></td>
-                      <td className={tdLeft}><InvoiceCell editor={invoiceEditor} rowKey={`${row.id}-${idx}`} name="ackn_copies_status" label="ACKN Copies Status" type="text">{row.sales_tax_ackn_copies_status || '—'}</InvoiceCell></td>
+                      <td className={tdLeft}><InvoiceCell editor={invoiceEditor} rowKey={rowKey} name="eway_bill_number" label="E-Way Bill Number" type="text">{row.sales_tax_eway_bill_number || '—'}</InvoiceCell></td>
+                      <td className={tdLeft}><InvoiceCell editor={invoiceEditor} rowKey={rowKey} name="ackn_copies_status" label="ACKN Copies Status" type="text">{row.sales_tax_ackn_copies_status || '—'}</InvoiceCell></td>
                       <td className={tdLeft}>
                         {canEditInvoice && row.vendor_id ? (
                           <button
@@ -253,7 +381,7 @@ const RingsSalesPage = () => {
                             className="block max-w-64 truncate rounded text-left text-primary-700 hover:underline disabled:text-gray-500"
                             aria-label={row.sales_tax_invoice_remarks ? 'Edit remark' : 'Add remark'}
                             title={row.sales_tax_invoice_remarks || 'Add remark'}
-                            disabled={!!invoiceEditor.draft}
+                            disabled={!!invoiceEditor.draft || !!rateDraft}
                             onClick={() => remarkEditor.start(row.sales_tax_tracking_id, row.id, { remarks: row.sales_tax_invoice_remarks })}
                           >
                             {row.sales_tax_invoice_remarks || 'Add remark'}
@@ -261,9 +389,9 @@ const RingsSalesPage = () => {
                         ) : row.sales_tax_invoice_remarks || '?'}
                       </td>
                       <td className={tdCenter}>
-                        {canEditInvoice && row.vendor_id && (invoiceEditor.draft?.rowKey === `${row.id}-${idx}`
+                        {canEditInvoice && row.vendor_id && (invoiceEditor.draft?.rowKey === rowKey
                           ? <InvoiceEditActions editor={invoiceEditor} />
-                          : <Button size="sm" variant="secondary" isDisabled={!!invoiceEditor.draft} onClick={() => editInvoice(row, `${row.id}-${idx}`)}>Edit Invoice</Button>)}
+                          : <Button size="sm" variant="secondary" isDisabled={!!invoiceEditor.draft || !!rateDraft} onClick={() => editInvoice(row, rowKey)}>Edit Invoice</Button>)}
                         {canExport && row.workflow === 'JOB_WORK' ? (
                           <button
                             type="button"
@@ -277,7 +405,8 @@ const RingsSalesPage = () => {
                         )}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                   {rows.length === 0 && (
                     <tr>
                       <td colSpan={23} className="py-12 text-center text-sm text-gray-400 font-medium">

@@ -17,6 +17,7 @@ from app.modules.rings.schemas import (
     RingsDocumentResponse,
     RingsInwardCreate,
     RingsPickCreate,
+    RingsSalesRateUpdate,
     RingsSalesRow,
     RingsStockRow,
     RingsSupplierTypeResponse,
@@ -243,6 +244,32 @@ async def rings_sales(
         data=[r.model_dump(mode="json") for r in rows],
         message="Rings sales statement",
     )
+
+
+@router.patch(
+    "/documents/{doc_id}/lines/{line_id}/rate",
+    response_model=StandardResponse[RingsSalesRow],
+)
+async def update_rings_sales_line_rate(
+    doc_id: uuid.UUID,
+    line_id: uuid.UUID,
+    payload: RingsSalesRateUpdate,
+    context: TenantContext = Depends(get_current_tenant_context),
+    current_user: User = Depends(
+        require_any_permission(
+            "invoice.create",
+            "logistics.outward",
+            "operations.pick.edit",
+            "inventory.write",
+        )
+    ),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    service = RingsService(db)
+    row = await service.update_sales_line_rate(
+        doc_id, line_id, payload.unit_rate, _company(context), current_user.id
+    )
+    return success_response(data=row.model_dump(mode="json"), message="Rate updated")
 
 
 def _pdf_response(content: bytes, filename: str) -> Response:

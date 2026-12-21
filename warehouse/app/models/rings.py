@@ -3,6 +3,7 @@ from datetime import date
 from decimal import Decimal
 
 from sqlalchemy import (
+    Boolean,
     Date,
     ForeignKey,
     Index,
@@ -172,6 +173,9 @@ class RingsDocumentLine(BaseEntity):
     short_quantity: Mapped[Decimal | None] = mapped_column(Numeric(12, 3), nullable=True)
     unit_rate: Mapped[Decimal] = mapped_column(
         Numeric(12, 4), default=Decimal("0.0000"), nullable=False
+    )
+    is_rate_overridden: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
     )
     basic_value: Mapped[Decimal] = mapped_column(
         Numeric(14, 2), default=Decimal("0.00"), nullable=False

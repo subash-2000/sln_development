@@ -181,3 +181,107 @@ async def test_sales_statement_prefers_invoice_rate_else_master_rate_and_compute
     assert rows[2].basic_value == Decimal("5000.00")
     assert rows[2].igst_amount is None
     assert rows[2].invoice_value == Decimal("5000.00")
+
+
+@pytest.mark.asyncio
+async def test_update_sales_line_rate_overrides_master_and_updates_tracking_price():
+    company_id = uuid.uuid4()
+    user_id = uuid.uuid4()
+    vendor_id = uuid.uuid4()
+    customer_id = uuid.uuid4()
+    product_id = uuid.uuid4()
+    doc_id = uuid.uuid4()
+    line_id = uuid.uuid4()
+
+    line = SimpleNamespace(
+        id=line_id,
+        product_id=product_id,
+        vendor_id=vendor_id,
+        product=SimpleNamespace(sku="OM6305"),
+        heat_number="H1",
+        pallet_count=1,
+        box_count=0,
+        quantity=Decimal("100"),
+        unit_rate=Decimal("10.0000"),
+        basic_value=Decimal("1000.00"),
+        is_rate_overridden=False,
+        per_ring_weight=Decimal("0.050000"),
+        source_document_number="DC-1",
+        source_document_date=date(2026, 12, 1),
+    )
+    doc = SimpleNamespace(
+        id=doc_id,
+        document_number="ROT-001",
+        document_type="OUTWARD",
+        status="POSTED",
+        workflow="JOB_WORK",
+        vendor_id=vendor_id,
+        vendor=SimpleNamespace(name="AASHITA ENTERPRISES"),
+        customer_id=customer_id,
+        customer=SimpleNamespace(name="SKF India Limited"),
+        parent_document_id=None,
+        supplier_document_number="DC-1",
+        supplier_document_date=date(2026, 12, 1),
+        transporter_name="SP Roadlines",
+        sln_challan_number="SLN-1",
+        sln_challan_date=date(2026, 12, 5),
+        supplier_customer_invoice_number=None,
+        supplier_tax_invoice_number="AE-1",
+        supplier_customer_invoice_date=None,
+        po_number="PO-1",
+        packing_weight=Decimal("5.000"),
+        gross_weight=Decimal("10.000"),
+        pending_invoice_remark=None,
+        updated_by_id=None,
+        created_at=datetime(2026, 12, 5, 10, 0),
+        lines=[line],
+    )
+    tracking = SimpleNamespace(
+        id=uuid.uuid4(),
+        delivery_challan_id=doc_id,
+        invoice_number="AE-1",
+        invoice_date=date(2026, 12, 5),
+        invoice_amount=Decimal("1500.00"),
+        tax_amount=Decimal("180.00"),
+        product_prices={str(product_id): {"unit_rate": "10.00", "basic_value": "1000.00"}},
+        remarks=None,
+        packing_weight=None,
+        gross_weight=None,
+        eway_bill_number=None,
+        ackn_copies_status=None,
+        updated_by_id=None,
+    )
+    master_rates = [
+        SimpleNamespace(vendor_id=vendor_id, product_id=product_id, unit_rate=Decimal("10.0000")),
+    ]
+
+    db = AsyncMock()
+    db.add = lambda *args, **kwargs: None
+    db.flush = AsyncMock()
+    db.commit = AsyncMock()
+    db.scalar = AsyncMock(return_value=tracking)
+    db.scalars = AsyncMock(side_effect=[_ScalarResult([tracking]), _ScalarResult(master_rates)])
+
+    service = RingsService(db)
+    service.repo = AsyncMock()
+    service.repo.get_by_id = AsyncMock(return_value=doc)
+    service.repo.list_documents = AsyncMock(return_value=([doc], 1))
+    service._supplier_challan_references = AsyncMock(
+        return_value={line.id: ("DC-1", date(2026, 12, 1))}
+    )
+
+    updated = await service.update_sales_line_rate(
+        doc_id, line_id, Decimal("14.50"), company_id, user_id
+    )
+
+    assert line.unit_rate == Decimal("14.5000")
+    assert line.basic_value == Decimal("1450.00")
+    assert line.is_rate_overridden is True
+    assert tracking.product_prices[str(product_id)] == {
+        "unit_rate": "14.5000",
+        "basic_value": "1450.00",
+    }
+    assert updated.line_id == line_id
+    assert updated.unit_rate == Decimal("14.5000")
+    assert updated.basic_value == Decimal("1450.00")
+    assert updated.invoice_value == Decimal("1630.00")
