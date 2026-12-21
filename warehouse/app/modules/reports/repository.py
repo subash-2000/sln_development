@@ -189,6 +189,7 @@ class ReportingRepository:
                 "box_qty_text": lot.box_qty_text if lot and row.quantity_on_hand == lot.inward_quantity else None,
                 "pallet_count": lot.pallet_count if lot and lot.pallet_count and row.quantity_on_hand == lot.inward_quantity else None,
                 "qty_per_pallet": lot.qty_per_pallet if lot and lot.pallet_count and row.quantity_on_hand == lot.inward_quantity else None,
+                "pallet_qty_text": lot.pallet_qty_text if lot and lot.pallet_count and row.quantity_on_hand == lot.inward_quantity else None,
                 "remarks": lot.remarks if lot else None,
             })
         return sorted(result, key=lambda row: (row["vendor_name"] or "", row["sku"] or "", row["challan_number"] or ""))

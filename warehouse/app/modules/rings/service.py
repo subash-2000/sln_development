@@ -1366,6 +1366,9 @@ class RingsService:
                     packing_weight=doc.packing_weight if doc else Decimal("0"),
                     pallet_count=int(line.pallet_count or 0) if line else 0,
                     qty_per_pallet=line.qty_per_pallet if line else Decimal("0"),
+                    pallet_qty_text=box_star_qty(
+                        0, Decimal("0"), line.pallet_count, line.qty_per_pallet
+                    ) if line else None,
                 )
             aggregated[key].quantity_on_hand += q.quantity_on_hand
             aggregated[key].quantity_available += q.quantity_available
@@ -1432,6 +1435,9 @@ class RingsService:
             box_detail = box_star_qty(line.box_count, line.qty_per_box, 0, 0)
             if box_detail:
                 row.box_qty_text = " + ".join(filter(None, (row.box_qty_text, box_detail)))
+            pallet_detail = box_star_qty(0, Decimal("0"), line.pallet_count, line.qty_per_pallet)
+            if pallet_detail:
+                row.pallet_qty_text = " + ".join(filter(None, (row.pallet_qty_text, pallet_detail)))
 
         available_by_heat = {
             key: max(Decimal("0"), quantity - draft_by_heat.get(key, Decimal("0")))
@@ -1475,6 +1481,16 @@ class RingsService:
         from app.models.sales_tax_tracking import SalesTaxInvoiceTracking
         tracking_rows = list((await self.db.scalars(select(SalesTaxInvoiceTracking).where(SalesTaxInvoiceTracking.company_id == company_id, SalesTaxInvoiceTracking.is_active.is_(True)))).all())
         tracking_by_challan = {row.delivery_challan_id: row for row in tracking_rows}
+        supplier_types = list((await self.db.scalars(select(RingsSupplierType).where(
+            RingsSupplierType.company_id == company_id,
+            RingsSupplierType.is_active.is_(True),
+        ))).all())
+        master_rates: dict[tuple[uuid.UUID, uuid.UUID], Decimal] = {}
+        product_master_rates: dict[uuid.UUID, Decimal] = {}
+        for st in supplier_types:
+            if st.unit_rate is not None and st.unit_rate > 0:
+                master_rates[(st.vendor_id, st.product_id)] = st.unit_rate
+                product_master_rates.setdefault(st.product_id, st.unit_rate)
         supplier_references = await self._supplier_challan_references(rows, company_id)
         result: list[RingsSalesRow] = []
         for doc in rows:
@@ -1482,11 +1498,33 @@ class RingsService:
                 continue
             tracking = tracking_by_challan.get(doc.id)
             prices = (tracking.product_prices or {}) if tracking else {}
-            reported_products = set()
             for index, line in enumerate(doc.lines or []):
                 price = prices.get(str(line.product_id))
-                first_product_row = line.product_id not in reported_products
-                reported_products.add(line.product_id)
+                raw_inv_rate = price.get("unit_rate") if isinstance(price, dict) else None
+                invoice_rate = (
+                    Decimal(str(raw_inv_rate))
+                    if raw_inv_rate not in (None, "")
+                    else None
+                )
+                vendor_key = line.vendor_id or doc.vendor_id
+                master_rate = (
+                    master_rates.get((vendor_key, line.product_id))
+                    if vendor_key
+                    else None
+                ) or product_master_rates.get(line.product_id)
+                line_rate = line.unit_rate if (line.unit_rate is not None and line.unit_rate > 0) else None
+                unit_rate = (
+                    invoice_rate
+                    if invoice_rate is not None
+                    else (master_rate if master_rate is not None else line_rate)
+                )
+                basic = basic_value(line.quantity, unit_rate) if unit_rate is not None else None
+                tax_amt = tracking.tax_amount if tracking and index == 0 else None
+                inv_val = (
+                    ((basic or Decimal("0")) + (tax_amt or Decimal("0"))).quantize(Decimal("0.01"))
+                    if (basic is not None or tax_amt is not None)
+                    else None
+                )
                 line_gross = (
                     (line.quantity or 0) * (line.per_ring_weight or 0) + (doc.packing_weight or 0)
                 ).quantize(Decimal("0.001"))
@@ -1511,10 +1549,10 @@ class RingsService:
                         pallet_count=line.pallet_count or 0,
                         box_count=line.box_count or 0,
                         quantity=line.quantity,
-                        unit_rate=Decimal(price["unit_rate"]) if price else None,
-                        basic_value=Decimal(price["basic_value"]) if price and first_product_row else None,
-                        igst_amount=tracking.tax_amount if tracking and index == 0 else None,
-                        invoice_value=tracking.invoice_amount if tracking and index == 0 else None,
+                        unit_rate=unit_rate,
+                        basic_value=basic,
+                        igst_amount=tax_amt,
+                        invoice_value=inv_val,
                         packing_weight=doc.packing_weight,
                         per_ring_weight=line.per_ring_weight,
                         line_gross_weight=line_gross,

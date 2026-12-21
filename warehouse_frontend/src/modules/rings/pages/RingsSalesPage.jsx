@@ -58,7 +58,7 @@ const RingsSalesPage = () => {
   const editInvoice = (row, rowKey) => invoiceEditor.start(row.sales_tax_tracking_id, row.id, {
     invoice_number: row.sales_tax_invoice_number,
     invoice_date: row.sales_tax_invoice_date,
-    invoice_amount: row.sales_tax_invoice_amount,
+    ...(row.sales_tax_tracking_id ? {} : { invoice_amount: row.sales_tax_invoice_amount ?? row.invoice_value ?? '0' }),
     eway_bill_number: row.sales_tax_eway_bill_number,
     ackn_copies_status: row.sales_tax_ackn_copies_status,
   }, rowKey);
@@ -204,7 +204,6 @@ const RingsSalesPage = () => {
                     <th className={`${thLeft} min-w-[220px]`}>Buyer Name</th>
                     <th className={`${thLeft} min-w-[160px]`}>Tax Invoice Number</th>
                     <th className={`${thLeft} min-w-[110px]`}>Tax Invoice Date</th>
-                    <th className={`${thRight} min-w-[130px]`}>Tax Inv Amount</th>
                     <th className={`${thCenter} min-w-[100px]`}>Tracking</th>
                     <th className={`${thRight} min-w-[80px]`}>Pallets</th>
                     <th className={`${thRight} min-w-[110px]`}>QTY</th>
@@ -233,7 +232,6 @@ const RingsSalesPage = () => {
                       <td className={`${tdLeft} font-medium text-gray-900`}>{row.customer_name || '—'}</td>
                       <td className={`${tdLeft} font-mono`}><InvoiceCell editor={invoiceEditor} rowKey={`${row.id}-${idx}`} name="invoice_number" label="Tax Invoice Number" type="text">{row.sales_tax_invoice_number || '—'}</InvoiceCell></td>
                       <td className={tdLeft}><InvoiceCell editor={invoiceEditor} rowKey={`${row.id}-${idx}`} name="invoice_date" label="Tax Invoice Date" type="date">{row.sales_tax_invoice_date || '—'}</InvoiceCell></td>
-                      <td className={tdRight}><InvoiceCell editor={invoiceEditor} rowKey={`${row.id}-${idx}`} name="invoice_amount" label="Tax Invoice Amount" type="number">{row.sales_tax_invoice_amount ? formatCurrency(row.sales_tax_invoice_amount) : '—'}</InvoiceCell></td>
                       <td className={tdCenter}>{row.sales_tax_tracking_status}</td>
                       <td className={tdRight}>{row.pallet_count ?? 0}</td>
                       <td className={`${tdRight} font-semibold text-gray-900`}>{formatQty(row.quantity)}</td>
@@ -282,7 +280,7 @@ const RingsSalesPage = () => {
                   ))}
                   {rows.length === 0 && (
                     <tr>
-                      <td colSpan={24} className="py-12 text-center text-sm text-gray-400 font-medium">
+                      <td colSpan={23} className="py-12 text-center text-sm text-gray-400 font-medium">
                         No posted dispatches found matching current filters.
                       </td>
                     </tr>
@@ -294,7 +292,7 @@ const RingsSalesPage = () => {
                       <td colSpan={5} className={`${tdLeft} font-bold text-gray-900 uppercase tracking-wider`}>
                         Total ({rows.length} {rows.length === 1 ? 'record' : 'records'})
                       </td>
-                      <td colSpan={4} className={tdCenter}>—</td>
+                      <td colSpan={3} className={tdCenter}>—</td>
                       <td className={tdRight}>{totals.pallets}</td>
                       <td className={`${tdRight} text-primary-900`}>{formatQty(totals.qty)}</td>
                       <td className={tdRight}>—</td>

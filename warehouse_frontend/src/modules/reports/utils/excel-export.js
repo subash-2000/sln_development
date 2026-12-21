@@ -66,7 +66,6 @@ const salesColumns = [
   ["Buyer Name","customer_name"],
   ["Tax Invoice Number","sales_tax_invoice_number"],
   ["Tax Invoice Date","sales_tax_invoice_date"],
-  ["Tax Inv Amount","sales_tax_invoice_amount","0.00"],
   ["Tracking","sales_tax_tracking_status"],
   ["Pallets","pallet_count","0"],
   ["QTY","quantity","0.###"],

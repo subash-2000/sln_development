@@ -16,9 +16,10 @@ from pathlib import Path
 from typing import Any, List, Optional
 from zoneinfo import ZoneInfo
 
+from openpyxl.formatting.formatting import ConditionalFormattingList
 from openpyxl.utils import get_column_letter
 import openpyxl
-from openpyxl.styles import Font, Alignment, Border, Side
+from openpyxl.styles import Font, Alignment, Border, Side, PatternFill
 
 
 def export_vehicle_movements(items: List[Any], movement_type: str = "ALL") -> tuple[bytes, str]:
@@ -303,6 +304,30 @@ def export_exact_inward_receipt(
     return out.getvalue(), filename
 
 
+def _format_pallet_qty_text(item: Any) -> str | None:
+    """Format pallet count and quantity per pallet as '<count>*<qty>' (e.g. '12*1000')."""
+    text = _get_val(item, "pallet_qty_text")
+    if text:
+        return str(text)
+    p_count = _get_val(item, "pallet_count")
+    q_per_pallet = _get_val(item, "qty_per_pallet")
+    if not p_count or not q_per_pallet:
+        return None
+    count_int = int(_safe_float(p_count, 0))
+    try:
+        qty_dec = Decimal(str(q_per_pallet))
+    except Exception:
+        return None
+    if count_int <= 0 or qty_dec <= 0:
+        return None
+    qty_str = (
+        str(int(qty_dec))
+        if qty_dec == qty_dec.to_integral_value()
+        else format(qty_dec.normalize(), "f")
+    )
+    return f"{count_int}*{qty_str}"
+
+
 # ---------------------------------------------------------------------------
 # 2. EXACT SUPPLIER WISE STOCK EXPORT (Sheet: "Type Wise Stock")
 # ---------------------------------------------------------------------------
@@ -323,30 +348,26 @@ def export_exact_type_wise_stock(
     if sheet_name and sheet_name != "Type Wise Stock":
         ws.title = sheet_name
 
+    # Clear template conditional formatting so Basic Value and Heat No remain white.
+    ws.conditional_formatting = ConditionalFormattingList()
+
     today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
     today_str = today.strftime("%d-%m-%Y")
     vendor_title = vendor_name.upper() if vendor_name else "ALL SUPPLIERS"
     ws["B2"].value = f"{vendor_title} Stock as on {today_str}"
-    for cell, label in {"C4": "CHALLAN NUMBER", "D4": "CHALLAN DATE", "F4": "LR DATE", "H4": "RECEIVED DATE", "S4": "SUPPLIER"}.items():
+    if "B2:R2" in [str(m) for m in ws.merged_cells.ranges]:
+        ws.unmerge_cells("B2:R2")
+    ws["S2"]._style = copy(ws["R2"]._style)
+    ws.merge_cells("B2:S2")
+
+    for cell, label in {"C4": "CHALLAN NUMBER", "D4": "CHALLAN DATE", "F4": "LR DATE", "H4": "RECEIVED DATE"}.items():
         ws[cell]._style = copy(ws["B4"]._style)
         ws[cell].value = label
     ws.column_dimensions["C"].width = 23
-    ws.column_dimensions["S"].width = 36
-    extra_columns = (
-        ("WAREHOUSE", "warehouse_name"),
-        ("LOCATION", "location_name"),
-        ("AVAILABLE QTY", "quantity_available"),
-        ("RESERVED QTY", "quantity_reserved"),
-    )
-    for column, (label, _) in enumerate(extra_columns, start=21):
-        cell = ws.cell(row=4, column=column, value=label)
-        cell._style = copy(ws["B4"]._style)
-        ws.column_dimensions[cell.column_letter].width = 24
-
 
     # Cache row 5 styles
     template_styles = {}
-    for col_idx in range(2, 21):
+    for col_idx in range(2, 20):
         c = ws.cell(row=5, column=col_idx)
         template_styles[col_idx] = {
             "font": copy(c.font),
@@ -362,8 +383,8 @@ def export_exact_type_wise_stock(
 
     ws.delete_rows(5, ws.max_row - 4)
 
-    # Make room for pallet details and skip the template's spacer columns.
-    for source in (19, 18, *range(16, 10, -1)):
+    # Make room for pallet details and shift trailing columns right.
+    for source in (18, *range(16, 10, -1)):
         target = source + (1 if source >= 18 else 2)
         old_header = ws.cell(4, source)
         new_header = ws.cell(4, target)
@@ -371,13 +392,12 @@ def export_exact_type_wise_stock(
         new_header._style = copy(old_header._style)
         ws.column_dimensions[get_column_letter(target)].width = ws.column_dimensions[get_column_letter(source)].width
         template_styles[target] = template_styles[source]
-    ws.column_dimensions["S"].max = 19
+    ws.column_dimensions["O"].width = 18
     ws.column_dimensions["S"].width = 36
-    ws.column_dimensions["T"].width = 36
     for col, title, width in (
-        (9, "TOTAL BOXES", 16), (10, "BOX * QTY", 18),
-        (11, "TOTAL PALLETS", 18), (12, "QTY PER PALLET", 20),
-        (17, "CHALLAN AGEING (DAYS)", 26), (18, "RECEIVED AGEING (DAYS)", 26),
+        (9, "TOTAL BOXES", 18), (10, "BOX * QTY", 18),
+        (11, "TOTAL PALLETS", 20), (12, "QTY PER PALLET", 23),
+        (17, "CHALLAN AGEING (DAYS)", 28), (18, "RECEIVED AGEING (DAYS)", 28),
     ):
         cell = ws.cell(4, col, title)
         cell._style = copy(ws["B4"]._style)
@@ -386,6 +406,11 @@ def export_exact_type_wise_stock(
     template_styles[11] = template_styles[9]
     template_styles[12] = template_styles[10]
     ws["O3"] = ws["P3"] = None
+
+    # Clear unused columns beyond Remarks (column S / 19).
+    for col_idx in range(20, ws.max_column + 1):
+        ws.cell(4, col_idx).value = None
+        ws.cell(4, col_idx).fill = PatternFill(fill_type=None)
 
     curr_row = 5
     for item in items:
@@ -401,16 +426,16 @@ def export_exact_type_wise_stock(
         remarks = _export_remark(_get_val(item, "remarks"))
 
         ws.cell(row=curr_row, column=2, value=sku)                                      # B: TYPES
-        ws.cell(row=curr_row, column=3, value=dc_no)                                    # C: DC NO
+        ws.cell(row=curr_row, column=3, value=dc_no)                                    # C: CHALLAN NUMBER
         ws.cell(row=curr_row, column=4, value=challan_date)
         ws.cell(row=curr_row, column=5, value=_get_val(item, "lr_number"))
         ws.cell(row=curr_row, column=6, value=lr_date)
         ws.cell(row=curr_row, column=7, value=_get_val(item, "transporter_name"))
-        ws.cell(row=curr_row, column=8, value=rec_date)                                 # H: REC.DATE
+        ws.cell(row=curr_row, column=8, value=rec_date)                                 # H: RECEIVED DATE
         ws.cell(row=curr_row, column=9, value=_get_val(item, "total_boxes"))
         ws.cell(row=curr_row, column=10, value=_get_val(item, "box_qty_text"))
         ws.cell(row=curr_row, column=11, value=_get_val(item, "pallet_count"))
-        ws.cell(row=curr_row, column=12, value=_get_val(item, "qty_per_pallet"))
+        ws.cell(row=curr_row, column=12, value=_format_pallet_qty_text(item))
         ws.cell(row=curr_row, column=13, value=qty)
         ws.cell(row=curr_row, column=14, value=rate)
         if rate is not None:
@@ -421,11 +446,8 @@ def export_exact_type_wise_stock(
         if rec_date:
             ws.cell(row=curr_row, column=18, value=(today - rec_date).days)
         ws.cell(row=curr_row, column=19, value=remarks)
-        ws.cell(row=curr_row, column=20, value=_get_val(item, "vendor_name"))
-        for column, (_, key) in enumerate(extra_columns, start=21):
-            ws.cell(row=curr_row, column=column, value=_get_val(item, key))
 
-        for col_idx in range(2, 21):
+        for col_idx in range(2, 20):
             cell = ws.cell(row=curr_row, column=col_idx)
             st = template_styles.get(col_idx)
             if st:
@@ -435,13 +457,17 @@ def export_exact_type_wise_stock(
                 cell.number_format = copy(st["number_format"])
                 cell.alignment = copy(st["alignment"])
 
-        for column in (11, 12, 17, 18):
-            ws.cell(curr_row, column).number_format = "0.###" if column == 12 else "0"
+        ws.cell(curr_row, 10).number_format = "@"
+        ws.cell(curr_row, 12).number_format = "@"
+        for column in (11, 17, 18):
+            ws.cell(curr_row, column).number_format = "0"
+        for column in (15, 16):
+            ws.cell(curr_row, column).fill = PatternFill(fill_type=None)
         curr_row += 1
 
     last_data_row = max(curr_row - 1, 5)
 
-    ws.auto_filter.ref = f"B4:X{last_data_row}"
+    ws.auto_filter.ref = f"B4:S{last_data_row}"
 
     # Total Row
     tot_row = curr_row + 1
@@ -456,7 +482,7 @@ def export_exact_type_wise_stock(
     ws.cell(row=tot_row, column=13, value=f"=SUM(M5:M{last_data_row})")
     ws.cell(row=tot_row, column=15, value=f"=SUM(O5:O{last_data_row})")
 
-    for col_idx in range(2, 25):
+    for col_idx in range(2, 20):
         cell = ws.cell(row=tot_row, column=col_idx)
         cell.font = Font(name="Bookman Old Style", size=10, bold=True)
         cell.border = thin_border

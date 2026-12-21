@@ -1559,6 +1559,11 @@ def _parse_nhb(text: str) -> InwardDocumentParseResult:
 def detect_and_parse(
     text: str, filename: str = "", is_pallet: bool | None = None, pages: list[str] | None = None
 ) -> InwardDocumentParseResult:
+    from .additional_inward_formats import parse_additional_supplier
+
+    additional = parse_additional_supplier(text, filename, pages)
+    if additional is not None:
+        return additional
     name = filename.lower()
     if is_pallet is None or not is_pallet:
         is_pallet = bool(
@@ -1584,6 +1589,8 @@ def detect_and_parse(
     return _finish_result(
         InwardDocumentParseResult(
             document_type="UNKNOWN",
+            supplier_key=None,
+            supplier_name=None,
             raw_ocr_text=text,
             warnings=["Could not detect supplier template. Use Aashita / Manu / NHB sample PDF naming."],
         ),
@@ -1597,6 +1604,8 @@ def parse_inward_pdf(file_bytes: bytes, filename: str) -> InwardDocumentParseRes
     if not text.strip():
         return InwardDocumentParseResult(
             document_type="UNKNOWN",
+            supplier_key=None,
+            supplier_name=None,
             warnings=["OCR returned no text. Ensure the PDF is a clear scan."],
         )
     return detect_and_parse(text, filename, pages=pages)

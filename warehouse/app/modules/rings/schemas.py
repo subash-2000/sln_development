@@ -252,6 +252,7 @@ class RingsStockRow(BaseModel):
     packing_weight: Decimal = Decimal("0")
     pallet_count: int = 0
     qty_per_pallet: Decimal = Decimal("0")
+    pallet_qty_text: str | None = None
 
 
 class RingsDayCloseRow(BaseModel):
