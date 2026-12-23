@@ -359,23 +359,44 @@ async def export_report_excel_post(
         )
 
     elif r_type in {"daily_stock", "current_stock"}:
+        eff_from = date.fromisoformat(payload.date_from) if payload.date_from else None
+        eff_to = date.fromisoformat(payload.date_to) if payload.date_to else None
         if not items:
-            filters = InventoryReportFilter(search=payload.search)
+            filters = InventoryReportFilter(
+                vendor_id=payload.vendor_id,
+                vendor_name=payload.vendor_name,
+                search=payload.search,
+                date_from=eff_from,
+                date_to=eff_to,
+                period=payload.period,
+            )
+            eff_from, eff_to = service.repo.resolve_period_dates(filters)
             quants = await service.repo.get_current_stock_report(company_id, filters, skip=0, limit=2000)
+            movement_totals = await service.repo.get_rings_stock_movement_totals(
+                company_id, date_from=eff_from, date_to=eff_to
+            )
             items = [
                 {
                     "product_code": q.product.sku if q.product else "-",
                     "ring_weight": (q.product.net_weight or None) if q.product else None,
                     "product_name": q.product.name if q.product else "-",
-                    "quantity_on_hand": float(q.quantity_on_hand or 0),
+                    "quantity_on_hand": float(getattr(q, "_as_of_on_hand", q.quantity_on_hand) or 0),
                     "quantity_reserved": float(q.quantity_reserved or 0),
-                    "quantity_available": float(q.quantity_available or 0),
+                    "quantity_available": float(getattr(q, "_as_of_on_hand", q.quantity_available) or 0),
+                    "received_qty": float(movement_totals.get(
+                        (q.product_id, (q.batch_number or "").strip()), {}
+                    ).get("received_qty", 0)),
+                    "dispatched_qty": float(movement_totals.get(
+                        (q.product_id, (q.batch_number or "").strip()), {}
+                    ).get("dispatched_qty", 0)),
                 }
                 for q in quants
             ]
         content, filename = export_exact_stock_summary(
             items,
             period=payload.period,
+            date_from=payload.date_from,
+            date_to=payload.date_to,
             sheet_name="Summary"
         )
 
@@ -500,17 +521,26 @@ async def export_report_excel(
         content, filename = export_exact_type_wise_stock(rows, vendor_name=vendor_name, sheet_name="Type Wise Stock")
 
     elif r_type in {"daily_stock", "current_stock"}:
-        filters = InventoryReportFilter(search=search)
+        filters = InventoryReportFilter(
+            vendor_name=vendor_name,
+            search=search,
+            date_from=date_from,
+            date_to=date_to,
+            period=period,
+        )
+        eff_from, eff_to = service.repo.resolve_period_dates(filters)
         quants = await service.repo.get_current_stock_report(company_id, filters, skip=0, limit=2000)
-        movement_totals = await service.repo.get_rings_stock_movement_totals(company_id)
+        movement_totals = await service.repo.get_rings_stock_movement_totals(
+            company_id, date_from=eff_from, date_to=eff_to
+        )
         rows = [
             {
                 "product_code": q.product.sku if q.product else "-",
                 "ring_weight": (q.product.net_weight or None) if q.product else None,
                 "product_name": q.product.name if q.product else "-",
-                "quantity_on_hand": float(q.quantity_on_hand or 0),
+                "quantity_on_hand": float(getattr(q, "_as_of_on_hand", q.quantity_on_hand) or 0),
                 "quantity_reserved": float(q.quantity_reserved or 0),
-                "quantity_available": float(q.quantity_available or 0),
+                "quantity_available": float(getattr(q, "_as_of_on_hand", q.quantity_available) or 0),
                 "received_qty": float(movement_totals.get(
                     (q.product_id, (q.batch_number or "").strip()), {}
                 ).get("received_qty", 0)),
@@ -520,7 +550,13 @@ async def export_report_excel(
             }
             for q in quants
         ]
-        content, filename = export_exact_stock_summary(rows, period=period, sheet_name="Summary")
+        content, filename = export_exact_stock_summary(
+            rows,
+            period=period,
+            date_from=str(eff_from) if eff_from else None,
+            date_to=str(eff_to) if eff_to else None,
+            sheet_name="Summary",
+        )
 
     elif r_type in {"invoices", "sales"}:
         filters = InvoiceReportFilter(

@@ -501,6 +501,8 @@ def export_exact_stock_summary(
     items: List[Any],
     period: str = "DAILY",
     sheet_name: str = "Summary",
+    date_from: str | None = None,
+    date_to: str | None = None,
 ) -> tuple[bytes, str]:
     """Generates an exact 'Summary' sheet matching Currently Inventory Matster Suppler 1.xlsx."""
     template_file = _get_template_path()
@@ -514,8 +516,17 @@ def export_exact_stock_summary(
     if sheet_name and sheet_name != "Summary":
         ws.title = sheet_name
 
-    today_str = datetime.now().strftime("%d-%m-%Y")
-    ws["B2"].value = f"Stock Summary Report As on ({period.upper()})"
+    if date_from and date_to and date_from == date_to:
+        date_label = f" - {date_from}"
+    elif date_from and date_to:
+        date_label = f" ({date_from} to {date_to})"
+    elif date_from:
+        date_label = f" (From {date_from})"
+    elif date_to:
+        date_label = f" (As on {date_to})"
+    else:
+        date_label = ""
+    ws["B2"].value = f"Stock Summary Report As on ({period.upper()}{date_label})"
 
     template_styles = {}
     for col_idx in range(2, 14):

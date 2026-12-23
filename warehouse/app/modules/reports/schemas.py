@@ -38,6 +38,7 @@ class InventoryReportFilter(ReportFilterBase):
     search: str | None = Field(None, description="Search keyword")
     category_id: UUID | None = Field(None, description="Filter by Product Category")
     location_id: UUID | None = Field(None, description="Filter by Location")
+    period: str | None = Field(None, description="Analysis period: DAILY, WEEKLY, MONTHLY, YEARLY, CUSTOM")
 
 
 

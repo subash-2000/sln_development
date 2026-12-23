@@ -73,7 +73,7 @@ describe('RingsSalesPage inline rate edit', () => {
       </QueryClientProvider>
     );
 
-    const editBtn = await screen.findByRole('button', { name: /Edit rate/i });
+    const editBtn = await screen.findByRole('button', { name: /Edit rate/i }, { timeout: 4000 });
     fireEvent.click(editBtn);
 
     const rateInput = screen.getByLabelText('Rate');

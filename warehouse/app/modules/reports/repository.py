@@ -1,8 +1,10 @@
 import uuid
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, List, Sequence
+from zoneinfo import ZoneInfo
 
-from sqlalchemy import select, func, and_, or_, desc, Date, String, Numeric
+from sqlalchemy import select, func, and_, or_, desc, Date, String, Numeric, case, cast
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -17,28 +19,54 @@ class ReportingRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def get_current_stock_report(
-        self, 
-        company_id: uuid.UUID,
-        filters: InventoryReportFilter,
-        skip: int = 0,
-        limit: int = 100
-    ) -> Sequence[StockQuant]:
-        """Fetch current stock quants with related entity names for the report."""
-        stmt = (
-            select(StockQuant)
-            .join(Product, StockQuant.product_id == Product.id)
-            .join(UOM, Product.uom_id == UOM.id)
-            .join(Warehouse, StockQuant.warehouse_id == Warehouse.id)
-            .join(Location, StockQuant.location_id == Location.id)
-            .outerjoin(Vendor, StockQuant.vendor_id == Vendor.id)
-            .outerjoin(ProductCategory, Product.category_id == ProductCategory.id)
-            # company filter
+    @staticmethod
+    def resolve_period_dates(filters: InventoryReportFilter | None) -> tuple[date | None, date | None]:
+        """Resolve effective (date_from, date_to) from explicit dates or analysis period."""
+        if not filters:
+            return None, None
+        date_from = getattr(filters, "date_from", None)
+        date_to = getattr(filters, "date_to", None)
+        if date_from is not None or date_to is not None:
+            return date_from, date_to
+        period = (getattr(filters, "period", None) or "").strip().upper()
+        if not period or period in {"ALL", "CUSTOM"}:
+            return None, None
+        today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+        if period == "DAILY":
+            return today, today
+        if period == "WEEKLY":
+            return today - timedelta(days=today.weekday()), today
+        if period == "MONTHLY":
+            return today.replace(day=1), today
+        if period == "YEARLY":
+            return today.replace(month=1, day=1), today
+        return None, None
 
-        )
-
+    @staticmethod
+    def _ledger_as_of_subquery(company_id: uuid.UUID | None, date_to: date):
+        ledger_date = cast(func.timezone("Asia/Kolkata", StockLedger.posting_date), Date)
+        stmt = select(
+            StockLedger.company_id.label("company_id"),
+            StockLedger.warehouse_id.label("warehouse_id"),
+            StockLedger.location_id.label("location_id"),
+            StockLedger.product_id.label("product_id"),
+            StockLedger.vendor_id.label("vendor_id"),
+            StockLedger.batch_number.label("batch_number"),
+            func.coalesce(func.sum(StockLedger.quantity_delta), 0).label("as_of_on_hand"),
+        ).where(ledger_date <= date_to)
         if company_id:
-            stmt = stmt.where(StockQuant.company_id == company_id)
+            stmt = stmt.where(StockLedger.company_id == company_id)
+        return stmt.group_by(
+            StockLedger.company_id,
+            StockLedger.warehouse_id,
+            StockLedger.location_id,
+            StockLedger.product_id,
+            StockLedger.vendor_id,
+            StockLedger.batch_number,
+        ).subquery()
+
+    @staticmethod
+    def _apply_current_stock_filters(stmt, company_id: uuid.UUID | None, filters: InventoryReportFilter):
         if company_id:
             stmt = stmt.where(StockQuant.company_id == company_id)
         if filters.warehouse_id:
@@ -65,12 +93,62 @@ class ReportingRepository:
                     StockQuant.batch_number.ilike(search_pat),
                 )
             )
+        return stmt
 
-        # Only show items with stock
-        stmt = stmt.where(StockQuant.quantity_on_hand > 0)
+    async def get_current_stock_report(
+        self, 
+        company_id: uuid.UUID,
+        filters: InventoryReportFilter,
+        skip: int = 0,
+        limit: int = 100
+    ) -> Sequence[StockQuant]:
+        """Fetch current or historical as-of stock quants with related entity names."""
+        _, date_to = self.resolve_period_dates(filters)
 
-        stmt = stmt.order_by(Product.sku, Warehouse.code, Location.code)
-        stmt = stmt.offset(skip).limit(limit)
+        if date_to is not None:
+            ledger_sub = self._ledger_as_of_subquery(company_id, date_to)
+            stmt = (
+                select(StockQuant, ledger_sub.c.as_of_on_hand)
+                .join(
+                    ledger_sub,
+                    and_(
+                        StockQuant.company_id == ledger_sub.c.company_id,
+                        StockQuant.warehouse_id == ledger_sub.c.warehouse_id,
+                        StockQuant.location_id == ledger_sub.c.location_id,
+                        StockQuant.product_id == ledger_sub.c.product_id,
+                        StockQuant.vendor_id.is_not_distinct_from(ledger_sub.c.vendor_id),
+                        StockQuant.batch_number.is_not_distinct_from(ledger_sub.c.batch_number),
+                    ),
+                )
+                .join(Product, StockQuant.product_id == Product.id)
+                .join(UOM, Product.uom_id == UOM.id)
+                .join(Warehouse, StockQuant.warehouse_id == Warehouse.id)
+                .join(Location, StockQuant.location_id == Location.id)
+                .outerjoin(Vendor, StockQuant.vendor_id == Vendor.id)
+                .outerjoin(ProductCategory, Product.category_id == ProductCategory.id)
+                .where(ledger_sub.c.as_of_on_hand > 0)
+            )
+            stmt = self._apply_current_stock_filters(stmt, company_id, filters)
+            stmt = stmt.order_by(Product.sku, Warehouse.code, Location.code).offset(skip).limit(limit)
+            rows = (await self.db.execute(stmt)).all()
+            quants: list[StockQuant] = []
+            for quant, as_of_bal in rows:
+                quant._as_of_on_hand = Decimal(as_of_bal or 0)
+                quants.append(quant)
+            return quants
+
+        stmt = (
+            select(StockQuant)
+            .join(Product, StockQuant.product_id == Product.id)
+            .join(UOM, Product.uom_id == UOM.id)
+            .join(Warehouse, StockQuant.warehouse_id == Warehouse.id)
+            .join(Location, StockQuant.location_id == Location.id)
+            .outerjoin(Vendor, StockQuant.vendor_id == Vendor.id)
+            .outerjoin(ProductCategory, Product.category_id == ProductCategory.id)
+            .where(StockQuant.quantity_on_hand > 0)
+        )
+        stmt = self._apply_current_stock_filters(stmt, company_id, filters)
+        stmt = stmt.order_by(Product.sku, Warehouse.code, Location.code).offset(skip).limit(limit)
 
         result = await self.db.execute(stmt)
         return result.scalars().all()
@@ -80,37 +158,76 @@ class ReportingRepository:
         company_id: uuid.UUID,
         filters: InventoryReportFilter
     ) -> int:
+        _, date_to = self.resolve_period_dates(filters)
+        if date_to is not None:
+            ledger_sub = self._ledger_as_of_subquery(company_id, date_to)
+            stmt = (
+                select(func.count(StockQuant.id))
+                .join(
+                    ledger_sub,
+                    and_(
+                        StockQuant.company_id == ledger_sub.c.company_id,
+                        StockQuant.warehouse_id == ledger_sub.c.warehouse_id,
+                        StockQuant.location_id == ledger_sub.c.location_id,
+                        StockQuant.product_id == ledger_sub.c.product_id,
+                        StockQuant.vendor_id.is_not_distinct_from(ledger_sub.c.vendor_id),
+                        StockQuant.batch_number.is_not_distinct_from(ledger_sub.c.batch_number),
+                    ),
+                )
+                .join(Product, StockQuant.product_id == Product.id)
+                .join(Warehouse, StockQuant.warehouse_id == Warehouse.id)
+                .join(Location, StockQuant.location_id == Location.id)
+                .outerjoin(Vendor, StockQuant.vendor_id == Vendor.id)
+                .where(ledger_sub.c.as_of_on_hand > 0)
+            )
+            stmt = self._apply_current_stock_filters(stmt, company_id, filters)
+            result = await self.db.execute(stmt)
+            return result.scalar_one()
+
         stmt = (
             select(func.count(StockQuant.id))
             .join(Product, StockQuant.product_id == Product.id)
-            # company filter
-
+            .join(Warehouse, StockQuant.warehouse_id == Warehouse.id)
+            .join(Location, StockQuant.location_id == Location.id)
+            .outerjoin(Vendor, StockQuant.vendor_id == Vendor.id)
             .where(StockQuant.quantity_on_hand > 0)
         )
-        
-        if company_id:
-            stmt = stmt.where(StockQuant.company_id == company_id)
-        if company_id:
-            stmt = stmt.where(StockQuant.company_id == company_id)
-        if filters.warehouse_id:
-            stmt = stmt.where(StockQuant.warehouse_id == filters.warehouse_id)
-        if filters.location_id:
-            stmt = stmt.where(StockQuant.location_id == filters.location_id)
-        if filters.product_id:
-            stmt = stmt.where(StockQuant.product_id == filters.product_id)
-        if filters.vendor_id:
-            stmt = stmt.where(StockQuant.vendor_id == filters.vendor_id)
-        if filters.category_id:
-            stmt = stmt.where(Product.category_id == filters.category_id)
+        stmt = self._apply_current_stock_filters(stmt, company_id, filters)
 
         result = await self.db.execute(stmt)
         return result.scalar_one()
 
     async def get_rings_stock_movement_totals(
-        self, company_id: uuid.UUID
+        self,
+        company_id: uuid.UUID,
+        date_from: date | None = None,
+        date_to: date | None = None,
     ) -> dict[tuple[uuid.UUID, str], dict[str, Decimal]]:
-        """Return posted Rings receipts and dispatches per product and batch."""
+        """Return posted Rings receipts and dispatches per product and batch within date bounds."""
         from app.models.rings import RingsDocument, RingsDocumentLine
+
+        movement_date = case(
+            (
+                RingsDocument.document_type == "INWARD",
+                func.coalesce(
+                    RingsDocument.received_date,
+                    cast(func.timezone("Asia/Kolkata", RingsDocument.created_at), Date),
+                ),
+            ),
+            else_=func.coalesce(
+                RingsDocument.sln_challan_date,
+                cast(func.timezone("Asia/Kolkata", RingsDocument.created_at), Date),
+            ),
+        )
+        conditions = [
+            RingsDocument.company_id == company_id,
+            RingsDocument.status == "POSTED",
+            RingsDocument.document_type.in_(["INWARD", "OUTWARD"]),
+        ]
+        if date_from is not None:
+            conditions.append(movement_date >= date_from)
+        if date_to is not None:
+            conditions.append(movement_date <= date_to)
 
         stmt = (
             select(
@@ -120,11 +237,7 @@ class ReportingRepository:
                 func.sum(RingsDocumentLine.quantity).label("quantity"),
             )
             .join(RingsDocument, RingsDocument.id == RingsDocumentLine.document_id)
-            .where(and_(
-                RingsDocument.company_id == company_id,
-                RingsDocument.status == "POSTED",
-                RingsDocument.document_type.in_(["INWARD", "OUTWARD"]),
-            ))
+            .where(and_(*conditions))
             .group_by(
                 RingsDocumentLine.product_id,
                 RingsDocumentLine.heat_number,
@@ -140,7 +253,7 @@ class ReportingRepository:
                 {"received_qty": Decimal("0"), "dispatched_qty": Decimal("0")},
             )
             key = "received_qty" if document_type == "INWARD" else "dispatched_qty"
-            values[key] = Decimal(quantity or 0)
+            values[key] += Decimal(quantity or 0)
         return totals
 
     async def get_supplier_stock_export(self, company_id, filters, stock_level="ALL"):
