@@ -185,6 +185,7 @@ class RingsDocumentLine(BaseEntity):
     )
     packing_detail: Mapped[str | None] = mapped_column(String(100), nullable=True)
     part_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    supplier_tax_invoice_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
     remarks: Mapped[str | None] = mapped_column(String(255), nullable=True)
     source_document_number: Mapped[str | None] = mapped_column(String(100), nullable=True)
     source_document_date: Mapped[date | None] = mapped_column(Date, nullable=True)

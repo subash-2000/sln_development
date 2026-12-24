@@ -20,6 +20,7 @@ const RingsDispatchPage = () => {
     { key: 'vendor_name', label: 'Supplier' },
     { key: 'customer_name', label: 'Buyer' },
     { key: 'sln_challan_number', label: 'SLN Challan' },
+    { key: 'supplier_tax_invoice_number', label: 'Supplier Tax Invoice' },
     { key: 'supplier_customer_invoice_number', label: 'Supplier Invoice' },
     { key: 'gross_weight', label: 'Gross Wt' },
     { key: 'status', label: 'Status', type: 'status' },

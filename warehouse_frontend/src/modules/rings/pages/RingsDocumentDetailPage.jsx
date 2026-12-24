@@ -244,7 +244,8 @@ const RingsDocumentDetailPage = () => {
                   <col className="w-[14rem]" />
                   <col className="w-[14rem]" />
                   <col className="w-[10rem]" />
-                  <col className="w-[18rem]" />
+                  <col className="w-[11rem]" />
+                  <col className="w-[12rem]" />
                   <col className="w-[9rem]" />
                   <col className="w-[8rem]" />
                   <col className="w-[8rem]" />
@@ -266,6 +267,7 @@ const RingsDocumentDetailPage = () => {
                       <th className={thBase}>Buyer Name</th>
                       <th className={thBase}>Purchase Order Number</th>
                       <th className={thBase}>Heat Number</th>
+                      <th className={thBase}>Supplier Tax Invoice</th>
                       <th className={thR}>Per Ring Weight</th>
                       <th className={thR}>Packing Weight</th>
                       <th className={thR}>Gross Weight</th>
@@ -328,6 +330,7 @@ const RingsDocumentDetailPage = () => {
                         <td className={tdBase}>{dash(data.customer_name)}</td>
                         <td className={tdBase}>{dash(data.po_number)}</td>
                         <td className={`${tdBase} font-medium`}>{dash(line.heat_number)}</td>
+                        <td className={tdBase}>{dash(line.supplier_tax_invoice_number || data.supplier_tax_invoice_number)}</td>
                         <td className={tdR}>{formatWt(line.per_ring_weight)}</td>
                         <td className={tdR}>{formatWt(pack)}</td>
                         <td className={`${tdR} font-medium`}>{formatWt(gross)}</td>

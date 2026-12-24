@@ -37,6 +37,7 @@ const emptyLine = () => ({
   per_ring_weight: '',
   packing_weight: '',
   unit_rate: '',
+  supplier_tax_invoice_number: '',
 });
 
 const dash = (value) => {
@@ -105,7 +106,6 @@ const RingsPickCreatePage = () => {
       workflow: 'JOB_WORK',
       customer_id: '',
       po_number: '',
-      supplier_tax_invoice_number: '',
       transporter_name: '',
       vehicle_number: '',
       lines: [emptyLine()],
@@ -121,6 +121,14 @@ const RingsPickCreatePage = () => {
 
   const [stockSupplierFilter, setStockSupplierFilter] = useState('ALL');
   const [stockSearch, setStockSearch] = useState('');
+
+  const applyTaxInvoiceToAllLines = (invoiceValue) => {
+    const val = String(invoiceValue ?? '');
+    const count = (getValues('lines') || []).length;
+    for (let i = 0; i < count; i += 1) {
+      setValue(`lines.${i}.supplier_tax_invoice_number`, val, { shouldDirty: true });
+    }
+  };
 
   useEffect(() => {
     if (!isEdit || !existingPick || hydratedRef.current) return;
@@ -150,6 +158,7 @@ const RingsPickCreatePage = () => {
       per_ring_weight: line.per_ring_weight ?? '',
       packing_weight: line.packing_weight ?? '',
       unit_rate: line.unit_rate ?? '',
+      supplier_tax_invoice_number: line.supplier_tax_invoice_number || existingPick.supplier_tax_invoice_number || '',
     }));
     reset({
       warehouse_id: existingPick.warehouse_id || '',
@@ -157,7 +166,6 @@ const RingsPickCreatePage = () => {
       workflow: existingPick.workflow || 'JOB_WORK',
       customer_id: existingPick.customer_id || '',
       po_number: existingPick.po_number || '',
-      supplier_tax_invoice_number: existingPick.supplier_tax_invoice_number || '',
       transporter_name: existingPick.transporter_name || '',
       vehicle_number: existingPick.vehicle_number || '',
       lines: mappedLines.length ? mappedLines : [emptyLine()],
@@ -499,7 +507,7 @@ const RingsPickCreatePage = () => {
         workflow: workflow && workflow !== 'STANDARD' ? workflow : 'JOB_WORK',
         customer_id: form.customer_id || null,
         po_number: form.po_number || null,
-        supplier_tax_invoice_number: form.supplier_tax_invoice_number.trim() || null,
+        supplier_tax_invoice_number: null,
         transporter_name: String(form.transporter_name || '').trim() || null,
         vehicle_number: String(form.vehicle_number || '').trim() || null,
         supplier_document_number: first.invoice_number || first.heat_number || 'PICK',
@@ -524,6 +532,7 @@ const RingsPickCreatePage = () => {
             transporter_name: line.transporter_name ? String(line.transporter_name).trim() : undefined,
             received_date: line.received_date ? String(line.received_date).trim() : null,
             packing_weight: Number(line.packing_weight || 0),
+            supplier_tax_invoice_number: String(line.supplier_tax_invoice_number || '').trim() || null,
           };
         }),
       };
@@ -633,15 +642,6 @@ const RingsPickCreatePage = () => {
                 placeholder="PO number"
                 className="h-9 text-sm"
                 onChange={(e) => setValue('po_number', e.target.value, { shouldDirty: true })}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Input
-                label="Supplier Tax Invoice"
-                placeholder="Enter invoice number"
-                className="h-9 text-sm"
-                maxLength={100}
-                {...register('supplier_tax_invoice_number')}
               />
             </div>
             <div className="space-y-1.5">
@@ -794,13 +794,18 @@ const RingsPickCreatePage = () => {
         <Card>
           <Card.Header className="flex flex-wrap justify-between items-center gap-2 py-3">
             <h3 className="text-base font-medium">Pick lines</h3>
-            <Button type="button" variant="secondary" size="sm" onClick={() => append(emptyLine())}>
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={() => append(emptyLine())}
+            >
               <Plus className="w-4 h-4 mr-1" /> Add line
             </Button>
           </Card.Header>
           <Card.Body className="py-2 px-3">
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[130rem] table-fixed border-separate border-spacing-y-1">
+              <table className="w-full min-w-[134rem] table-fixed border-separate border-spacing-y-1">
                 <colgroup>
                   <col className="w-[12rem]" />
                   <col className="w-[13rem]" />
@@ -813,7 +818,8 @@ const RingsPickCreatePage = () => {
                   <col className="w-[13rem]" />
                   <col className="w-[13rem]" />
                   <col className="w-[10rem]" />
-                  <col className="w-[20rem]" />
+                  <col className="w-[10rem]" />
+                  <col className="w-[14rem]" />
                   <col className="w-[9rem]" />
                   <col className="w-[8rem]" />
                   <col className="w-[8rem]" />
@@ -834,6 +840,7 @@ const RingsPickCreatePage = () => {
                     <th className={thBase}>Buyer Name</th>
                     <th className={thBase}>Purchase Order Number</th>
                     <th className={thBase}>Heat Number</th>
+                    <th className={thBase}>Supplier Tax Invoice</th>
                     <th className={thBase}>Per Ring Weight</th>
                     <th className={thBase}>Packing Weight</th>
                     <th className={thBase}>Gross Weight</th>
@@ -980,6 +987,28 @@ const RingsPickCreatePage = () => {
                           />
                         </td>
                         <td className={`${tdBase} whitespace-nowrap text-sm font-medium pr-4`}>{dash(line.heat_number)}</td>
+                        <td className={tdBase}>
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="text"
+                              maxLength={100}
+                              placeholder="Optional invoice no."
+                              aria-label={`Line ${index + 1} Supplier Tax Invoice`}
+                              className={noSpinnerClass}
+                              {...register(`lines.${index}.supplier_tax_invoice_number`)}
+                            />
+                            {fields.length > 1 && (
+                              <button
+                                type="button"
+                                title="Apply this invoice number to all lines"
+                                onClick={() => applyTaxInvoiceToAllLines(getValues(`lines.${index}.supplier_tax_invoice_number`))}
+                                className="shrink-0 rounded border border-gray-200 bg-white px-1.5 py-1 text-[10px] font-medium text-primary-700 hover:bg-primary-50"
+                              >
+                                Apply all
+                              </button>
+                            )}
+                          </div>
+                        </td>
                         <td className={`${tdBase} whitespace-nowrap text-sm tabular-nums px-2`}>{dash(line.per_ring_weight)}</td>
                         <td className={tdBase}>
                           <input
@@ -1011,7 +1040,7 @@ const RingsPickCreatePage = () => {
                       </tr>
                       {qtyError && (
                         <tr>
-                          <td colSpan={17} className="px-2 pb-1 text-xs text-red-600 whitespace-nowrap">
+                          <td colSpan={18} className="px-2 pb-1 text-xs text-red-600 whitespace-nowrap">
                             {perOver ? 'Per Pallet * Qty' : 'Total QTY'}: {qtyError}
                           </td>
                         </tr>

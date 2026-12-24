@@ -31,6 +31,7 @@ const RingsPickPage = () => {
     },
     { key: 'customer_name', label: 'Buyer' },
     { key: 'supplier_document_number', label: 'Source Doc' },
+    { key: 'supplier_tax_invoice_number', label: 'Supplier Tax Invoice' },
     { key: 'status', label: 'Status', type: 'status' },
   ];
   const list = useListState({ defaultSortOrder: 'desc', initialColumns });

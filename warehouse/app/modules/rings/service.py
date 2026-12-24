@@ -2,7 +2,7 @@ import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.audit import get_audit_names, log_audit
@@ -112,6 +112,7 @@ class RingsService:
                 packing_detail=line.packing_detail,
                 packing_ratio=_line_packing_ratio(line),
                 part_number=line.part_number or (line.product.part_number if line.product else None),
+                supplier_tax_invoice_number=line.supplier_tax_invoice_number,
                 remarks=line.remarks,
                 hsn_code=line.product.hsn_code if line.product else None,
                 gst_percent=Decimal("0"),
@@ -284,6 +285,11 @@ class RingsService:
                 per_ring_weight=ring_wt,
                 packing_detail=item.packing_detail,
                 part_number=(item.part_number.strip() if item.part_number else None),
+                supplier_tax_invoice_number=(
+                    item.supplier_tax_invoice_number.strip()
+                    if getattr(item, "supplier_tax_invoice_number", None)
+                    else None
+                ),
                 remarks=(item.remarks.strip() if item.remarks else None),
                 source_document_number=(
                     item.source_document_number.strip() if item.source_document_number else None
@@ -501,6 +507,54 @@ class RingsService:
         saved = await self.repo.get_by_id(doc.id, company_id)
         return self._serialize(saved)
 
+    async def _ensure_unique_supplier_tax_invoice(
+        self,
+        company_id: uuid.UUID,
+        invoice_number: str | None,
+        exclude_challan_id: uuid.UUID | None = None,
+    ) -> str | None:
+        cleaned = (invoice_number or "").strip() or None
+        if not cleaned:
+            return None
+        from app.models.sales_tax_tracking import SalesTaxInvoiceTracking
+
+        stmt = select(SalesTaxInvoiceTracking.id).where(
+            SalesTaxInvoiceTracking.company_id == company_id,
+            SalesTaxInvoiceTracking.is_active.is_(True),
+            func.lower(SalesTaxInvoiceTracking.invoice_number) == cleaned.lower(),
+        )
+        if exclude_challan_id is not None:
+            stmt = stmt.where(SalesTaxInvoiceTracking.delivery_challan_id != exclude_challan_id)
+        if await self.db.scalar(stmt):
+            raise ConflictException("Supplier tax invoice number already exists")
+        return cleaned
+
+    async def _resolve_pick_supplier_tax_invoice(
+        self,
+        company_id: uuid.UUID,
+        header_invoice: str | None,
+        lines: list[RingsDocumentLine],
+        exclude_challan_id: uuid.UUID | None = None,
+    ) -> str | None:
+        header_clean = await self._ensure_unique_supplier_tax_invoice(
+            company_id, header_invoice, exclude_challan_id=exclude_challan_id
+        )
+        distinct_line_invoices: list[str] = []
+        for line in lines:
+            cleaned_line = await self._ensure_unique_supplier_tax_invoice(
+                company_id,
+                line.supplier_tax_invoice_number,
+                exclude_challan_id=exclude_challan_id,
+            )
+            line.supplier_tax_invoice_number = cleaned_line
+            if cleaned_line and cleaned_line not in distinct_line_invoices:
+                distinct_line_invoices.append(cleaned_line)
+        if header_clean:
+            return header_clean
+        if not distinct_line_invoices:
+            return None
+        return ", ".join(distinct_line_invoices)[:100]
+
     async def create_pick(
         self, payload: RingsPickCreate, company_id: uuid.UUID, user_id: uuid.UUID
     ) -> RingsDocumentResponse:
@@ -534,6 +588,9 @@ class RingsService:
         doc_no = await SequenceGenerator.get_next_number(
             self.db, document_type="RPK", company_id=company_id
         )
+        tax_invoice_no = await self._resolve_pick_supplier_tax_invoice(
+            company_id, payload.supplier_tax_invoice_number, lines
+        )
         doc = RingsDocument(
             company_id=company_id,
             warehouse_id=payload.warehouse_id,
@@ -542,7 +599,7 @@ class RingsService:
             parent_document_id=payload.parent_document_id,
             document_number=doc_no,
             document_type=RingsDocumentType.PICK.value,
-            supplier_tax_invoice_number=(payload.supplier_tax_invoice_number or "").strip() or None,
+            supplier_tax_invoice_number=tax_invoice_no,
             workflow=workflow,
             status=RingsDocumentStatus.DRAFT.value,
             supplier_document_number=invoice_no,
@@ -869,6 +926,7 @@ class RingsService:
 
         was_posted = pick.status == RingsDocumentStatus.POSTED.value
         saved_dispatch = None
+        old_outward_id = None
         if was_posted:
             saved_dispatch = RingsDispatchRequest(
                 packing_weight=pick.packing_weight,
@@ -883,6 +941,7 @@ class RingsService:
             outward = await self.repo.find_by_parent(
                 pick.id, company_id, RingsDocumentType.OUTWARD.value
             )
+            old_outward_id = outward.id if outward else None
             await self._reverse_pick_outbound_stock(pick, company_id, user_id)
             pick.status = RingsDocumentStatus.DRAFT.value
             pick.stock_transaction_id = None
@@ -927,8 +986,15 @@ class RingsService:
         pick.transporter_name = payload.transporter_name or first.transporter_name
         pick.vehicle_number = payload.vehicle_number
         pick.po_number = payload.po_number
-        if "supplier_tax_invoice_number" in payload.model_fields_set:
-            pick.supplier_tax_invoice_number = (payload.supplier_tax_invoice_number or "").strip() or None
+        if "supplier_tax_invoice_number" in payload.model_fields_set or any(
+            line.supplier_tax_invoice_number for line in lines
+        ):
+            pick.supplier_tax_invoice_number = await self._resolve_pick_supplier_tax_invoice(
+                company_id,
+                payload.supplier_tax_invoice_number,
+                lines,
+                exclude_challan_id=old_outward_id,
+            )
         pick.packing_weight = packing
         pick.gross_weight = (ring_mass + packing).quantize(Decimal("0.001"))
         pick.remarks = payload.remarks
@@ -948,7 +1014,24 @@ class RingsService:
         )
         await self.db.commit()
         if was_posted and saved_dispatch is not None:
-            return await self.dispatch_pick(pick_id, saved_dispatch, company_id, user_id)
+            new_outward = await self.dispatch_pick(pick_id, saved_dispatch, company_id, user_id)
+            if old_outward_id:
+                from app.models.sales_tax_tracking import SalesTaxInvoiceTracking
+
+                tracking = await self.db.scalar(
+                    select(SalesTaxInvoiceTracking).where(
+                        SalesTaxInvoiceTracking.company_id == company_id,
+                        SalesTaxInvoiceTracking.delivery_challan_id == old_outward_id,
+                        SalesTaxInvoiceTracking.is_active.is_(True),
+                    )
+                )
+                if tracking:
+                    tracking.delivery_challan_id = new_outward.id
+                    if pick.supplier_tax_invoice_number:
+                        tracking.invoice_number = pick.supplier_tax_invoice_number
+                    tracking.updated_by_id = user_id
+                    await self.db.commit()
+            return new_outward
         saved = await self.repo.get_by_id(pick.id, company_id)
         return self._serialize(saved)
 
@@ -1231,6 +1314,11 @@ class RingsService:
             )
             sln_challan_date = date.today()
 
+        supplier_tax_inv = await self._resolve_pick_supplier_tax_invoice(
+            company_id,
+            payload.supplier_tax_invoice_number or pick.supplier_tax_invoice_number,
+            pick.lines,
+        )
         outward = RingsDocument(
             company_id=company_id,
             warehouse_id=pick.warehouse_id,
@@ -1254,7 +1342,7 @@ class RingsService:
             sln_challan_number=sln_challan,
             sln_challan_date=sln_challan_date,
             supplier_customer_invoice_number=supplier_inv if pick.workflow == InvoiceWorkflow.DIRECT_INVOICE.value else payload.supplier_customer_invoice_number,
-            supplier_tax_invoice_number=pick.supplier_tax_invoice_number,
+            supplier_tax_invoice_number=supplier_tax_inv,
             supplier_customer_invoice_date=payload.supplier_customer_invoice_date,
             supplier_invoice_value=payload.supplier_invoice_value,
             remarks=payload.remarks or pick.remarks,
@@ -1275,6 +1363,7 @@ class RingsService:
                 basic_value=line.basic_value,
                 per_ring_weight=line.per_ring_weight,
                 packing_detail=line.packing_detail,
+                supplier_tax_invoice_number=line.supplier_tax_invoice_number,
                 source_document_number=line.source_document_number,
                 source_document_date=line.source_document_date,
                 remarks=line.remarks,
@@ -1286,6 +1375,8 @@ class RingsService:
         pick.stock_transaction_id = stock_trx.id
         pick.sln_challan_number = sln_challan
         pick.sln_challan_date = sln_challan_date
+        if supplier_tax_inv:
+            pick.supplier_tax_invoice_number = supplier_tax_inv
         await self.db.flush()
         await log_audit(
             db=self.db,
@@ -1563,7 +1654,7 @@ class RingsService:
                         line_gross_weight=line_gross,
                         gross_weight=doc.gross_weight,
                         dispatch_date=doc.sln_challan_date or doc.created_at.date(),
-                        sales_tax_invoice_number=tracking.invoice_number if tracking else doc.supplier_tax_invoice_number,
+                        sales_tax_invoice_number=tracking.invoice_number if tracking else (getattr(line, "supplier_tax_invoice_number", None) or doc.supplier_tax_invoice_number),
                         sales_tax_tracking_id=tracking.id if tracking else None,
                         sales_tax_invoice_date=tracking.invoice_date if tracking else None,
                         sales_tax_invoice_amount=tracking.invoice_amount if tracking else None,

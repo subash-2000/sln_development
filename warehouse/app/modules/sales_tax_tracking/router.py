@@ -65,6 +65,7 @@ class TrackingResponse(InvoiceDetails):
     customer_name: str | None = None
     vehicle_number: str | None = None
     invoice_number: str | None = None
+    line_invoice_numbers: list[str] = Field(default_factory=list)
     invoice_date: date | None = None
     invoice_amount: Decimal | None = None
     tax_amount: Decimal | None = None
@@ -85,6 +86,14 @@ def serialize(dispatch: RingsDocument, tracking: SalesTaxInvoiceTracking | None)
     dispatch_date = dispatch.sln_challan_date or dispatch.supplier_customer_invoice_date
     if not dispatch_date and dispatch.updated_at:
         dispatch_date = dispatch.updated_at.date()
+    line_invoices = list(
+        dict.fromkeys(
+            (getattr(line, "supplier_tax_invoice_number", None) or "").strip()
+            for line in (dispatch.lines or [])
+            if (getattr(line, "supplier_tax_invoice_number", None) or "").strip()
+        )
+    )
+    fallback_invoice = dispatch.supplier_tax_invoice_number or (", ".join(line_invoices) if line_invoices else None)
     return TrackingResponse(
         products={str(line.product_id): line.product.sku for line in dispatch.lines if line.product},
         product_prices=(tracking.product_prices or {}) if tracking else {},
@@ -97,7 +106,8 @@ def serialize(dispatch: RingsDocument, tracking: SalesTaxInvoiceTracking | None)
         supplier_name=dispatch.vendor.name if dispatch.vendor else None,
         customer_name=dispatch.customer.name if dispatch.customer else None,
         vehicle_number=dispatch.vehicle_number,
-        invoice_number=tracking.invoice_number if tracking else dispatch.supplier_tax_invoice_number,
+        invoice_number=tracking.invoice_number if tracking else fallback_invoice,
+        line_invoice_numbers=line_invoices,
         invoice_date=tracking.invoice_date if tracking else None,
         invoice_amount=tracking.invoice_amount if tracking else None,
         tax_amount=tracking.tax_amount if tracking else None,
@@ -153,6 +163,16 @@ async def create(payload: TrackingCreate, context: TenantContext = Depends(get_c
         created_by_id=user.id, updated_by_id=user.id,
     )
     dispatch.pending_invoice_remark = None
+    dispatch.supplier_tax_invoice_number = row.invoice_number
+    if dispatch.parent_document_id:
+        parent_pick = await db.scalar(
+            select(RingsDocument).where(
+                RingsDocument.id == dispatch.parent_document_id,
+                RingsDocument.company_id == cid,
+            )
+        )
+        if parent_pick:
+            parent_pick.supplier_tax_invoice_number = row.invoice_number
     for line in dispatch.lines:
         if line.product_id in payload.product_prices:
             line.is_rate_overridden = False
@@ -264,6 +284,17 @@ async def update_details(tracking_id: uuid.UUID, payload: TrackingUpdate, contex
         updates["invoice_number"] = number
     for key, value in updates.items():
         setattr(row, key, value)
+    if "invoice_number" in updates:
+        dispatch.supplier_tax_invoice_number = row.invoice_number
+        if dispatch.parent_document_id:
+            parent_pick = await db.scalar(
+                select(RingsDocument).where(
+                    RingsDocument.id == dispatch.parent_document_id,
+                    RingsDocument.company_id == cid,
+                )
+            )
+            if parent_pick:
+                parent_pick.supplier_tax_invoice_number = row.invoice_number
     row.updated_by_id = user.id
     await db.commit()
     return success_response(data=serialize(dispatch, row).model_dump(mode="json"))

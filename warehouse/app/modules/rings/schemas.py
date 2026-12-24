@@ -22,6 +22,7 @@ class RingsLineCreate(BaseModel):
     per_ring_weight: Decimal | None = Field(None, ge=0)
     packing_detail: str | None = Field(None, max_length=100)
     part_number: str | None = Field(None, max_length=100)
+    supplier_tax_invoice_number: str | None = Field(None, max_length=100)
     remarks: str | None = Field(None, max_length=255)
     source_document_number: str | None = Field(None, max_length=100)
     source_document_date: date | None = None
@@ -120,6 +121,7 @@ class RingsDispatchRequest(BaseModel):
     eway_bill_number: str | None = None
     packing_weight: Decimal | None = Field(None, ge=0)
     supplier_customer_invoice_number: str | None = None
+    supplier_tax_invoice_number: str | None = Field(None, max_length=100)
     supplier_customer_invoice_date: date | None = None
     supplier_invoice_value: Decimal | None = Field(None, ge=0)
     po_number: str | None = None
@@ -150,6 +152,7 @@ class RingsLineResponse(BaseModel):
     packing_detail: str | None = None
     packing_ratio: str | None = None
     part_number: str | None = None
+    supplier_tax_invoice_number: str | None = None
     remarks: str | None = None
     hsn_code: str | None = None
     gst_percent: Decimal = Decimal("0")

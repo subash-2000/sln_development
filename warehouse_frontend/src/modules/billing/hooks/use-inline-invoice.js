@@ -27,6 +27,8 @@ export function useInlineInvoice({ remarkOnly = false } = {}) {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ['sales-tax-tracking'] }),
         queryClient.invalidateQueries({ queryKey: ['rings-sales'] }),
+        queryClient.invalidateQueries({ queryKey: ['rings-documents'] }),
+        queryClient.invalidateQueries({ queryKey: ['rings-document'] }),
       ]);
       setDraft(null);
     },

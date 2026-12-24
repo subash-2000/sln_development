@@ -16,6 +16,8 @@ import { formatCurrency, formatDate } from '../../../utils/formatters';
 
 const field = 'w-full bg-white border border-gray-200 rounded-lg px-4 py-2 text-sm focus:ring-2 focus:ring-primary-500 focus:border-transparent outline-none';
 const label = 'block text-sm font-medium text-gray-700 space-y-1.5';
+const normalizeInvoiceNo = (val) => String(val ?? '').trim().replace(/\s+/g, '').toUpperCase();
+
 const emptyForm = () => ({
   delivery_challan_id: '', invoice_number: '', invoice_date: '',
   invoice_amount: '', tax_amount: '0', remarks: '',
@@ -35,6 +37,9 @@ export default function SalesTaxTrackingPage() {
   const queryClient = useQueryClient();
   const [show, setShow] = useState(false);
   const [form, setForm] = useState(emptyForm);
+  const formRef = useRef(form);
+  formRef.current = form;
+  const [scanCheck, setScanCheck] = useState(null);
   const [selectedDispatch, setSelectedDispatch] = useState(null);
   const { data, isLoading, error } = useQuery({
     queryKey: ['sales-tax-tracking'],
@@ -42,6 +47,7 @@ export default function SalesTaxTrackingPage() {
   });
   const openTracking = (dispatch) => {
     setSelectedDispatch(dispatch);
+    setScanCheck(null);
     setForm({
       ...emptyForm(), delivery_challan_id: dispatch.delivery_challan_id, remarks: dispatch.remarks ?? '',
       invoice_number: dispatch.invoice_number ?? '',
@@ -84,7 +90,10 @@ export default function SalesTaxTrackingPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['sales-tax-tracking'] });
       queryClient.invalidateQueries({ queryKey: ['rings-sales'] });
+      queryClient.invalidateQueries({ queryKey: ['rings-documents'] });
+      queryClient.invalidateQueries({ queryKey: ['rings-document'] });
       setShow(false);
+      setScanCheck(null);
       setSelectedDispatch(null);
       setForm(emptyForm());
     },
@@ -98,11 +107,11 @@ export default function SalesTaxTrackingPage() {
         timeout: 120000,
       }));
     },
-    onSuccess: ({ price_rows = [], ...details }) => setForm((current) => {
+    onSuccess: ({ price_rows = [], ...details }) => {
       const scanned = Object.fromEntries(Object.entries(details).map(([key, value]) => [key, value == null ? '' : String(value)]));
       const normalize = (value) => String(value).toUpperCase().replace(/[^A-Z0-9]+/g, ' ').trim();
       const productPrices = {};
-      const products = Object.entries(selectedDispatch.products || {}).map(([id, sku]) => [id, normalize(sku)]);
+      const products = Object.entries(selectedDispatch?.products || {}).map(([id, sku]) => [id, normalize(sku)]);
       const pricesByProduct = new Map();
       for (const row of price_rows) {
         const description = ` ${normalize(row.description)} `;
@@ -118,8 +127,53 @@ export default function SalesTaxTrackingPage() {
         const [{ unit_rate, basic_value }] = prices;
         productPrices[id] = { unit_rate, basic_value };
       }
-      return { ...current, ...scanned, product_prices: productPrices };
-    }),
+
+      const entered = String(formRef.current?.invoice_number || '').trim();
+      const scannedInv = String(scanned.invoice_number || '').trim();
+      const { invoice_number: _scannedInvField, ...otherScannedFields } = scanned;
+      const lineInvoices = Array.isArray(selectedDispatch?.line_invoice_numbers)
+        ? selectedDispatch.line_invoice_numbers
+        : [];
+      const matchesEntered =
+        (entered && normalizeInvoiceNo(entered) === normalizeInvoiceNo(scannedInv)) ||
+        lineInvoices.some((inv) => normalizeInvoiceNo(inv) === normalizeInvoiceNo(scannedInv));
+
+      if (!entered) {
+        setForm((current) => ({ ...current, ...scanned, product_prices: productPrices }));
+        setScanCheck({
+          status: 'captured',
+          scanned: scannedInv,
+          scannedFields: scanned,
+          productPrices,
+        });
+        return;
+      }
+
+      if (matchesEntered) {
+        setForm((current) => ({
+          ...current,
+          ...otherScannedFields,
+          invoice_number: current.invoice_number,
+          product_prices: productPrices,
+        }));
+        setScanCheck({
+          status: 'matched',
+          entered,
+          scanned: scannedInv,
+          scannedFields: scanned,
+          productPrices,
+        });
+        return;
+      }
+
+      setScanCheck({
+        status: 'mismatch',
+        entered,
+        scanned: scannedInv,
+        scannedFields: scanned,
+        productPrices,
+      });
+    },
   });
   const columns = [
     { key: 'dispatch_date', label: 'Dispatch Date', type: 'date' },
@@ -205,6 +259,41 @@ export default function SalesTaxTrackingPage() {
     }
   };
   const set = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
+  const handleInvoiceNumberChange = (event) => {
+    const val = event.target.value;
+    setForm((current) => ({ ...current, invoice_number: val }));
+    if (scanCheck?.scanned) {
+      const trimmed = val.trim();
+      if (trimmed && normalizeInvoiceNo(trimmed) === normalizeInvoiceNo(scanCheck.scanned)) {
+        const { invoice_number: _ignored, ...otherFields } = scanCheck.scannedFields || {};
+        setForm((current) => ({
+          ...current,
+          ...otherFields,
+          invoice_number: val,
+          product_prices: scanCheck.productPrices || current.product_prices,
+        }));
+        setScanCheck((curr) => (curr ? { ...curr, status: 'matched', entered: trimmed } : curr));
+      } else if (scanCheck.status === 'matched') {
+        setScanCheck((curr) => (curr ? { ...curr, status: 'mismatch', entered: trimmed } : curr));
+      }
+    }
+  };
+  const applyScannedMismatch = (useScannedNumber) => {
+    if (!scanCheck || scanCheck.status !== 'mismatch') return;
+    const { scannedFields = {}, productPrices = {}, entered, scanned } = scanCheck;
+    const { invoice_number: _scannedNo, ...otherFields } = scannedFields;
+    setForm((current) => ({
+      ...current,
+      ...otherFields,
+      invoice_number: useScannedNumber ? scanned : current.invoice_number,
+      product_prices: productPrices,
+    }));
+    setScanCheck(
+      useScannedNumber
+        ? { status: 'captured', scanned, scannedFields, productPrices }
+        : { status: 'kept', entered, scanned, scannedFields, productPrices }
+    );
+  };
   const setPrice = (id, key, value) => setForm(current => ({
     ...current,
     product_prices: {
@@ -274,12 +363,51 @@ export default function SalesTaxTrackingPage() {
                   </Button>
                 </div>
                 {scan.isPending && <p role="status" className="md:col-span-3 text-sm text-gray-600">Reading invoice…</p>}
-                {scan.isSuccess && <p role="status" className="md:col-span-3 text-sm text-gray-600">Review the captured values and fill any missing fields before saving. ACKN Copies Status is manual.</p>}
+                {scanCheck?.status === 'matched' && (
+                  <div role="status" className="md:col-span-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                    Verified: Uploaded invoice number (<strong>{scanCheck.scanned}</strong>) matches the entered Supplier Tax Invoice. Review the captured values before saving.
+                  </div>
+                )}
+                {scanCheck?.status === 'captured' && (
+                  <div role="status" className="md:col-span-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
+                    Captured invoice number <strong>{scanCheck.scanned}</strong> and details from the uploaded file. Review and fill any missing fields before saving.
+                  </div>
+                )}
+                {scanCheck?.status === 'kept' && (
+                  <div role="status" className="md:col-span-3 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-800">
+                    Kept entered invoice number (<strong>{scanCheck.entered}</strong>) and filled other details from uploaded file ({scanCheck.scanned}).
+                  </div>
+                )}
+                {scanCheck?.status === 'mismatch' && (
+                  <div role="alert" className="md:col-span-3 space-y-2 rounded-lg border border-red-200 bg-red-50 px-3.5 py-3 text-sm text-red-800">
+                    <p className="font-semibold">
+                      Invoice Number Mismatch: Entered Supplier Tax Invoice is <code>{scanCheck.entered}</code>, but the uploaded file shows <code>{scanCheck.scanned}</code>.
+                    </p>
+                    <p className="text-xs text-red-700">
+                      Please upload the matching invoice file, or choose whether to update the invoice number from the uploaded file or keep your entered number.
+                    </p>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <Button type="button" size="sm" onClick={() => applyScannedMismatch(true)}>
+                        Use Uploaded ({scanCheck.scanned}) &amp; Fill Details
+                      </Button>
+                      <Button type="button" size="sm" variant="secondary" onClick={() => applyScannedMismatch(false)}>
+                        Keep Entered ({scanCheck.entered}) &amp; Fill Details
+                      </Button>
+                    </div>
+                  </div>
+                )}
                 {scan.error && <p role="alert" className="md:col-span-3 text-sm text-red-600">{scan.error.response?.data?.message || scan.error.message}</p>}
                 <label className={label}>Dispatch Number<input readOnly className={`${field} bg-gray-50`} value={selectedDispatch?.dispatch_number || ''} /></label>
                 <label className={label}>Delivery Challan<input readOnly className={`${field} bg-gray-50`} value={selectedDispatch?.delivery_challan_number || ''} /></label>
                 <label className={label}>Supplier<input readOnly className={`${field} bg-gray-50`} value={selectedDispatch?.supplier_name || ''} /></label>
-                <label className={label}>Tax Invoice Number *<input required maxLength={100} className={field} value={form.invoice_number} onChange={set('invoice_number')} /></label>
+                <label className={label}>
+                  <span className="flex items-center justify-between gap-2">
+                    <span>Tax Invoice Number *</span>
+                    {scanCheck?.status === 'matched' && <span className="text-[11px] font-semibold text-emerald-700">Matched</span>}
+                    {scanCheck?.status === 'mismatch' && <span className="text-[11px] font-semibold text-red-600">Mismatch</span>}
+                  </span>
+                  <input required maxLength={100} className={field} value={form.invoice_number} onChange={handleInvoiceNumberChange} />
+                </label>
                 <label className={label}>Invoice Date *<input required type="date" className={field} value={form.invoice_date} onChange={set('invoice_date')} /></label>
                 <label className={label}>Invoice Amount *<input required type="number" min="0" step="0.01" className={field} value={form.invoice_amount} onChange={set('invoice_amount')} /></label>
                 <label className={label}>Tax Amount<input type="number" min="0" step="0.01" className={field} value={form.tax_amount} onChange={set('tax_amount')} /></label>
@@ -315,7 +443,7 @@ export default function SalesTaxTrackingPage() {
                 {create.error && <div className="md:col-span-3 text-sm text-red-600">{create.error.response?.data?.message || create.error.message}</div>}
                 <div className="md:col-span-3 flex justify-end gap-3 border-t border-gray-100 pt-4">
                   <Button type="button" variant="secondary" isDisabled={scan.isPending || create.isPending} onClick={() => setShow(false)}>Cancel</Button>
-                  <Button type="submit" isDisabled={scan.isPending} isLoading={create.isPending} leftIcon={<FileUp size={16} />}>Save Invoice Details</Button>
+                  <Button type="submit" isDisabled={scan.isPending || scanCheck?.status === 'mismatch'} isLoading={create.isPending} leftIcon={<FileUp size={16} />}>Save Invoice Details</Button>
                 </div>
               </form>
             </Card.Body>
